@@ -290,7 +290,8 @@ doctor` shows the code-signing identities it finds.
 1. builds the application with fusor and checks its output (base path `/`,
    manifest version);
 2. builds the host library, assembles the bundle and links the host into it;
-3. picks a simulator: the one named by `--simulator <name or UDID>`, otherwise a
+3. picks a simulator: the one named by `--simulator <name or UDID>`, otherwise
+   the iPhone 18 Pro Max of the newest iOS runtime that has one, otherwise a
    booted iPhone, otherwise the first iPhone of the newest iOS runtime;
 4. boots it if needed and waits (`xcrun simctl bootstatus <udid> -b`);
 5. installs the bundle (`simctl install`) and launches it with

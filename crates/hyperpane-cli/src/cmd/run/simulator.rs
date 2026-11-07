@@ -11,6 +11,7 @@ use std::{
 const IOS_RUNTIME_PREFIX: &str = "com.apple.CoreSimulator.SimRuntime.iOS-";
 const BOOTED: &str = "Booted";
 const IPHONE: &str = "iPhone";
+const DEFAULT_IPHONE: &str = "iPhone 18 Pro Max";
 const SIMCTL_REMEDY: &str = "check the simulator setup with `hyperpane doctor`";
 
 #[derive(Deserialize)]
@@ -34,8 +35,9 @@ pub(crate) struct Simulator {
 }
 
 impl Simulator {
-    /// The device named or identified by `requested`; otherwise a booted
-    /// iPhone, otherwise the first iPhone of the newest iOS runtime.
+    /// The device named or identified by `requested`; otherwise the newest
+    /// iPhone 18 Pro Max, a booted iPhone, or the first iPhone of the newest
+    /// iOS runtime, in that order.
     pub(crate) fn select(requested: Option<&str>) -> Result<Self, Error> {
         let listing = capture(&mut simctl(&["list", "devices", "available", "--json"]))?;
         let list: DeviceList = serde_json::from_str(&listing).map_err(|error| {
@@ -66,10 +68,15 @@ impl Simulator {
                 .find(|(_, device)| device.udid == requested || device.name == requested),
             None => {
                 devices.retain(|(_, device)| device.name.starts_with(IPHONE));
-                let booted = devices
+                let preferred = devices
                     .iter()
-                    .position(|(_, device)| device.state == BOOTED);
-                devices.into_iter().nth(booted.unwrap_or(0))
+                    .position(|(_, device)| device.name == DEFAULT_IPHONE)
+                    .or_else(|| {
+                        devices
+                            .iter()
+                            .position(|(_, device)| device.state == BOOTED)
+                    });
+                devices.into_iter().nth(preferred.unwrap_or(0))
             }
         };
         let (system, device) = chosen.ok_or_else(|| {

@@ -39,13 +39,13 @@ hyperpane builds the application with fusor, assembles an iOS app around it, ins
 ✓ Assembled My App.app in 7ms
 ○ Linking hyperpane-host for aarch64-apple-ios-sim ...
 ✓ Linked hyperpane-host in 531ms
-○ Booting iPhone 17 (iOS 27.0) ...
-✓ Booted iPhone 17 (iOS 27.0) in 94ms
+○ Booting iPhone 18 Pro Max (iOS 27.0) ...
+✓ Booted iPhone 18 Pro Max (iOS 27.0) in 94ms
 ○ Installing My App.app ...
 ✓ Installed My App.app in 673ms
-✓ Launched My App on iPhone 17 (iOS 27.0)
+✓ Launched My App on iPhone 18 Pro Max (iOS 27.0)
 - App:      com.example.myapp
-- UDID:     1C6398AD-7E4D-4CE6-BE55-13ADAE994345
+- UDID:     DE90369D-6D82-4464-84DD-BF06576BFFD4
 ✓ Loaded hyperpane://localhost/
 ```
 
@@ -91,7 +91,7 @@ hyperpane bundle --ios --device --ipa --out build   # a signed device app and it
 hyperpane doctor
 ```
 
-`hyperpane run` finds the application's `Cargo.toml` the way Cargo does, or takes `--manifest-path`, runs `fusor build` on it and shows the directory fusor wrote. With `--ios` it installs the app in a booted iPhone simulator, or boots one, and shows the app's events until it exits; `--simulator <name or UDID>` picks another device. `FUSOR_BIN` selects a fusor CLI other than the one on `PATH`.
+`hyperpane run` finds the application's `Cargo.toml` the way Cargo does, or takes `--manifest-path`, runs `fusor build` on it and shows the directory fusor wrote. With `--ios` it installs the app in the iPhone 18 Pro Max simulator, booting it if needed, and shows the app's events until it exits; `--simulator <name or UDID>` picks another device. `FUSOR_BIN` selects a fusor CLI other than the one on `PATH`.
 
 Your application must be built for the base path `/`, and its HTML should say how it uses the screen on iOS; see [the iOS guide](docs/ios.md).
 

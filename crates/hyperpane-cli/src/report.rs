@@ -44,12 +44,12 @@ pub(crate) fn step(detail: &str) -> Step {
     }
 }
 
-/// `✓ Booted iPhone 17`, for work with no duration worth showing.
+/// `✓ Booted iPhone 18 Pro Max`, for work with no duration worth showing.
 pub(crate) fn done(detail: &str) {
     mark(GREEN, "✓", detail);
 }
 
-/// `- Device:   iPhone 17 · iOS 27.0`
+/// `- Device:   iPhone 18 Pro Max · iOS 27.0`
 pub(crate) fn field(label: &str, value: &str) {
     write_line(&format!("- {:<9} {value}", format!("{label}:")));
 }
