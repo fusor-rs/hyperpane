@@ -1,27 +1,25 @@
 use super::app::PENDING;
 use crate::{
     Error, ErrorKind,
-    bridge::{self, HostEvent},
-    host,
+    bridge::{self, HostEvent, Launch},
 };
 use objc2::{
-    MainThreadMarker, MainThreadOnly, define_class, rc::Retained, runtime::NSObjectProtocol,
+    MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained,
+    runtime::NSObjectProtocol,
 };
+use objc2_foundation::NSSet;
 use objc2_ui_kit::{
-    UIResponder, UIScene, UISceneConnectionOptions, UISceneDelegate, UISceneSession, UIView,
-    UIViewController, UIWindow, UIWindowScene, UIWindowSceneDelegate,
+    UIOpenURLContext, UIResponder, UIScene, UISceneConnectionOptions, UISceneDelegate,
+    UISceneSession, UIView, UIViewController, UIWindow, UIWindowScene, UIWindowSceneDelegate,
 };
 use std::{cell::RefCell, ffi::c_void, process, ptr::NonNull};
-use wry::{
-    WebView,
-    raw_window_handle::{
-        HandleError, HasWindowHandle, RawWindowHandle, UiKitWindowHandle, WindowHandle,
-    },
+use wry::raw_window_handle::{
+    HandleError, HasWindowHandle, RawWindowHandle, UiKitWindowHandle, WindowHandle,
 };
 
 thread_local! {
     /// UIKit keeps no strong reference to a scene's window.
-    static SHOWN: RefCell<Option<(Retained<UIWindow>, WebView)>> = const { RefCell::new(None) };
+    static WINDOW: RefCell<Option<Retained<UIWindow>>> = const { RefCell::new(None) };
 }
 
 define_class!(
@@ -38,11 +36,18 @@ define_class!(
             &self,
             scene: &UIScene,
             _session: &UISceneSession,
-            _options: &UISceneConnectionOptions,
+            options: &UISceneConnectionOptions,
         ) {
-            if let Err(error) = show(scene, self.mtm()) {
+            if let Err(error) = show(scene, launch(options), self.mtm()) {
                 bridge::emit(&HostEvent::Error(error));
                 process::exit(1);
+            }
+        }
+
+        #[unsafe(method(scene:openURLContexts:))]
+        fn open_url_contexts(&self, _scene: &UIScene, contexts: &NSSet<UIOpenURLContext>) {
+            for url in urls(contexts) {
+                bridge::opened(&url);
             }
         }
     }
@@ -51,7 +56,11 @@ define_class!(
 );
 
 /// Gives the first window scene a window whose root view holds the web view.
-fn show(scene: &UIScene, main_thread: MainThreadMarker) -> Result<(), Error> {
+fn show(
+    scene: &UIScene,
+    launch: Option<Launch>,
+    main_thread: MainThreadMarker,
+) -> Result<(), Error> {
     let Some(window_scene) = scene.downcast_ref::<UIWindowScene>() else {
         return Ok(());
     };
@@ -69,17 +78,26 @@ fn show(scene: &UIScene, main_thread: MainThreadMarker) -> Result<(), Error> {
             "restart the app",
         )
     })?;
-    let webview = host.web_view(&ViewHandle(view), reload)?;
-    SHOWN.set(Some((window, webview)));
+    host.show(&ViewHandle(view), launch)?;
+    WINDOW.set(Some(window));
     Ok(())
 }
 
-fn reload() {
-    SHOWN.with_borrow(|shown| {
-        if let Some((_, webview)) = shown {
-            host::reload(webview);
-        }
-    });
+/// The URL that launched the app, which `app.launch` returns.
+fn launch(options: &UISceneConnectionOptions) -> Option<Launch> {
+    // UISceneOptions.h declares URLContexts nonnull; UIKit returns nil when no URL opened the app.
+    // SAFETY: URLContexts takes no arguments and returns an NSSet of UIOpenURLContext or nil.
+    let contexts: Option<Retained<NSSet<UIOpenURLContext>>> =
+        unsafe { msg_send![options, URLContexts] };
+    let contexts = contexts?;
+    urls(&contexts).next().map(Launch::Url)
+}
+
+fn urls(contexts: &NSSet<UIOpenURLContext>) -> impl Iterator<Item = String> {
+    contexts
+        .iter()
+        .filter_map(|context| context.URL().absoluteString())
+        .map(|url| url.to_string())
 }
 
 /// The root view controller's view, which wry builds the web view into.

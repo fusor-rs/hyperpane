@@ -14,6 +14,13 @@ entry = "web/index.html"
 history-fallback = ["/details"]
 assets = { "/" = "public" }
 
+[package.metadata.hyperpane]
+name = "Consumer"
+bundle-id = "build.fusor.hyperpane.consumer"
+
+[package.metadata.hyperpane.ios]
+url-schemes = ["consumer"]
+
 [dependencies]
 fusor-core = { path = "../../../rust-front/crates/fusor-core", features = ["dom"] }
 fusor-components = { path = "../../../rust-front/crates/fusor-components", features = ["browser"] }

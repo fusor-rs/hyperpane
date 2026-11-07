@@ -1,7 +1,11 @@
 mod simulator;
 
-use super::{AppOptions, bundle};
-use crate::{host, project::Project, report};
+use super::{App, AppOptions, bundle};
+use crate::{
+    host,
+    project::{Declaration, Project},
+    report,
+};
 use clap::Args;
 use hyperpane_shell::{Error, ErrorKind};
 use simulator::Simulator;
@@ -46,19 +50,21 @@ impl Run {
             "macOS window"
         });
         if let Some(url) = self.url {
-            return mac(&["--url".into(), url.into()], &self.app, timeout);
+            let app = self.app.declared(Declaration::default());
+            return mac(&["--url".into(), url.into()], &app, timeout);
         }
-        let dist = self.project.built()?;
+        let (dist, declaration) = self.project.built()?;
+        let app = self.app.declared(declaration);
         if self.ios {
-            return ios(&dist, &self.app, self.simulator.as_deref(), timeout);
+            return ios(&dist, &app, self.simulator.as_deref(), timeout);
         }
-        mac(&[dist.into()], &self.app, timeout)
+        mac(&[dist.into()], &app, timeout)
     }
 }
 
 /// Opens the host in a macOS window. `page` is the directory `fusor build`
 /// wrote, or `--url` and a development server address.
-fn mac(page: &[OsString], app: &AppOptions, timeout: Option<Duration>) -> Result<(), Error> {
+fn mac(page: &[OsString], app: &App, timeout: Option<Duration>) -> Result<(), Error> {
     let mut command = Command::new(host::locate(app.host_binary.as_deref(), host::MAC_TARGET)?);
     command.args(page).arg("--name").arg(&app.name);
     for script in &app.scripts {
@@ -78,7 +84,7 @@ fn mac(page: &[OsString], app: &AppOptions, timeout: Option<Duration>) -> Result
 /// Bundles the output, installs it in the iOS Simulator and launches it.
 fn ios(
     dist: &Path,
-    app: &AppOptions,
+    app: &App,
     simulator: Option<&str>,
     timeout: Option<Duration>,
 ) -> Result<(), Error> {

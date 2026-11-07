@@ -93,12 +93,15 @@ server serves the pages; the rest of this page still applies.
 
 Before the page's own scripts, the host injects, in order:
 
-1. a style sheet on the root that turns off the tap highlight and the
+1. the bridge's runtime, which defines `window.hyperpane` (below);
+2. a style sheet on the root that turns off the tap highlight and the
    long-press callout (`-webkit-tap-highlight-color: transparent`,
    `-webkit-touch-callout: none`);
-2. a click handler that turns a link with `target="_blank"`, when the page has
+3. a click handler that turns a link with `target="_blank"`, when the page has
    not handled the click itself, into a navigation of the current page;
-3. each script passed with `--script`, in the order given.
+4. each script passed with `--script`, in the order given.
+
+These go into the top frame only.
 
 ### Navigation
 
@@ -108,22 +111,64 @@ other origin is cancelled and the URL opens in the system browser, Safari on
 iOS. On macOS, `window.open` follows the same rule for other origins and does
 nothing for the page's own origin; on iOS it does nothing.
 
-### Messages to the host
+### The bridge
 
-A page sends a message with
+A page calls the host and listens to it through `window.hyperpane`, which
+[hyperpane.d.ts](hyperpane.d.ts) declares. In a browser, such as `fusor dev`
+or a web deployment, `window.hyperpane` is undefined, so an application checks
+for it and keeps working on the web:
 
 ```js
-window.ipc.postMessage(JSON.stringify(message));
+if (window.hyperpane) {
+  hyperpane.call('app.launch').then((launch) => launch && show(launch.url));
+  const off = hyperpane.on('app.opened', ({ url }) => show(url));
+}
 ```
 
-The host reads one shape:
+`hyperpane.call(name, args)` returns a promise of the call's result, or
+rejects with the host's error shape, `{ kind, message, remedy }`.
+`hyperpane.on(name, handler)` calls `handler` with each event's data and
+returns a function that removes it.
 
-| `type` | Fields | Effect |
+Underneath, the page posts JSON messages with
+`window.ipc.postMessage(JSON.stringify(message))`, and the host answers by
+evaluating `window.hyperpane.receive(message)` in the page:
+
+```json
+{"type":"call","id":7,"name":"app.launch","args":{}}
+{"type":"result","id":7,"ok":{"url":"orders://cold"}}
+{"type":"result","id":8,"error":{"kind":"capability","message":"…","remedy":"…"}}
+{"type":"listen","events":["app.opened"]}
+{"type":"event","name":"app.opened","data":{"url":"orders://warm"}}
+```
+
+| Page message | Fields | Effect |
 | --- | --- | --- |
+| `call` | `id`, `name`, `args` | The host answers with a `result` carrying the same `id`, and either `ok` or `error`. |
+| `listen` | `events`: the names the page listens to first | Sent once per page, on its first `hyperpane.on`. From then on the page receives every event. |
 | `report` | `report`: any JSON value | The host prints a `report` event and exits with status 0. Test harnesses use it to hand back what they observed. |
 
-Anything else produces an `error` event and is otherwise ignored. The host
-sends nothing to the page yet.
+Events that arrive before the page listens wait in the host and reach the page,
+in order, when it sends `listen`. Each new document listens again: a load,
+a reload, or the reload after WebKit terminated the page's process.
+Navigations inside the page, such as fusor's router, keep listening.
+
+The host accepts messages only from frames whose URL is on the page's origin.
+A message from any other frame, such as an `about:srcdoc` or third-party
+iframe, is refused with an `error` event of kind `web-view` that names the
+frame's origin, and gets no answer; wry drops messages from `blob:` and
+`data:` frames before they reach the host. A message of no known shape gets an
+`error` event too and is otherwise ignored.
+
+| Call or event | Data | Where |
+| --- | --- | --- |
+| `app.launch` (call) | `{ "url": "…" }` when a URL launched the app, otherwise `null`; `null` on every later call | iOS; always `null` on macOS |
+| `app.opened` (event) | `{ "url": "…" }`, a URL that opened the running app | iOS |
+
+What launched the app is pulled with `app.launch`, not pushed as an event:
+fusor starts its WebAssembly asynchronously, and the page asks once it is
+ready. URLs reach an app only for the schemes it declares; see
+[ios.md](ios.md). Any other name fails with an error of kind `capability`.
 
 ## The host's output
 
@@ -143,9 +188,9 @@ else:
 ```
 
 `kind` is one of `configuration`, `publication`, `host`, `web-view`,
-`loopback`, `toolchain`, `simulator`, `bundle` and `upgrade`. Standard error carries
-diagnostics for people, such as a failed loopback request, and is not part of
-the contract.
+`capability`, `loopback`, `toolchain`, `simulator`, `bundle` and `upgrade`.
+Standard error carries diagnostics for people, such as a failed loopback
+request, and is not part of the contract.
 
 The host exits with status 0 when its window closes (macOS) or after a report,
 and 1 when it cannot start.

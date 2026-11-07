@@ -1,17 +1,19 @@
 use crate::{
     Error, ErrorKind,
-    bridge::{self, HostEvent},
+    bridge::{self, HostEvent, Launch},
     config::{RunConfig, Source},
     loopback,
     publication::{Origin, Publication},
 };
 use wry::{
-    NewWindowResponse, PageLoadEvent, WebView, WebViewBuilder, WebViewBuilderExtDarwin,
+    NewWindowResponse, PageLoadEvent, WebViewBuilder, WebViewBuilderExtDarwin,
     raw_window_handle::HasWindowHandle,
 };
 
 const SCHEME: &str = "hyperpane";
 const SCHEME_ORIGIN: &str = "hyperpane://localhost";
+/// Defines `window.hyperpane`, the page's side of the bridge.
+const BRIDGE_SCRIPT: &str = include_str!("bridge.js");
 /// Removes the tap highlight and the long-press callout, which mark a page as
 /// a website rather than an app.
 const FEEL_SCRIPT: &str = include_str!("feel.js");
@@ -85,14 +87,15 @@ impl Host {
         })
     }
 
-    /// Builds the web view into `window`. `on_terminate` runs after WebKit
-    /// terminated the page's process.
-    pub(crate) fn web_view(
+    /// Builds the web view into `window` and hands it to the bridge, with what
+    /// launched the app.
+    pub(crate) fn show(
         self,
         window: &impl HasWindowHandle,
-        on_terminate: impl Fn() + 'static,
-    ) -> Result<WebView, Error> {
-        builder(self.served, self.config, on_terminate)
+        launch: Option<Launch>,
+    ) -> Result<(), Error> {
+        let origin = self.served.origin().to_owned();
+        let webview = builder(self.served, self.config)
             .build(window)
             .map_err(|error| {
                 Error::new(
@@ -100,47 +103,33 @@ impl Host {
                     format!("cannot create the web view: {error}"),
                     "check that WebKit is available to this process",
                 )
-            })
-    }
-}
-
-/// Reloads after WebKit terminated the page's process, which iOS does to
-/// background apps; the history fallback brings back the current route.
-pub(crate) fn reload(webview: &WebView) {
-    if let Err(error) = webview.reload() {
-        bridge::emit(&HostEvent::Error(Error::new(
-            ErrorKind::WebView,
-            format!("cannot reload the page: {error}"),
-            "restart the app",
-        )));
+            })?;
+        bridge::attach(Box::new(webview), origin, launch);
+        Ok(())
     }
 }
 
 /// wry's iOS web view background is the system background color, which is
 /// what an empty `UILaunchScreen` shows, so there is no flash before the
 /// first paint. Setting a fixed color here would ignore dark mode.
-fn builder(
-    served: Served,
-    config: RunConfig,
-    on_terminate: impl Fn() + 'static,
-) -> WebViewBuilder<'static> {
+fn builder(served: Served, config: RunConfig) -> WebViewBuilder<'static> {
     let origin = served.origin().to_owned();
     let window_origin = origin.clone();
     let generation = served.generation().map(str::to_owned);
     let mut builder = WebViewBuilder::new()
         .with_url(served.start_url())
+        .with_initialization_script(BRIDGE_SCRIPT)
         .with_initialization_script(FEEL_SCRIPT)
         .with_initialization_script(LINKS_SCRIPT)
         .with_allow_link_preview(false)
-        .with_on_web_content_process_terminate_handler(on_terminate)
-        .with_ipc_handler(|request| bridge::receive(request.body()))
-        .with_on_page_load_handler(move |event, url| {
-            if matches!(event, PageLoadEvent::Finished) {
-                bridge::emit(&HostEvent::Ready {
-                    url,
-                    generation: generation.clone(),
-                });
-            }
+        .with_on_web_content_process_terminate_handler(bridge::terminated)
+        .with_ipc_handler(|request| bridge::receive(&request))
+        .with_on_page_load_handler(move |event, url| match event {
+            PageLoadEvent::Started => bridge::load_started(),
+            PageLoadEvent::Finished => bridge::emit(&HostEvent::Ready {
+                url,
+                generation: generation.clone(),
+            }),
         })
         .with_navigation_handler(move |url| {
             let leaves = leaves_app(&url, &origin);
@@ -186,7 +175,7 @@ fn open_in_browser(url: &str) {
     }
 }
 
-fn url_origin(url: &str) -> &str {
+pub(crate) fn url_origin(url: &str) -> &str {
     let authority = url.find("://").map_or(0, |index| index + "://".len());
     url[authority..]
         .find(['/', '?', '#'])

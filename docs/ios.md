@@ -7,6 +7,52 @@ and uses a directory fusor already wrote. There
 is no Xcode project: the CLI assembles the bundle itself, and the simulator
 installs and runs it unsigned.
 
+## Declaring the app
+
+An application declares its identity and what iOS needs to know about it in
+its own `Cargo.toml`, which fusor ignores:
+
+```toml
+[package.metadata.hyperpane]
+name = "Orders"
+bundle-id = "com.example.orders"
+
+[package.metadata.hyperpane.ios]
+url-schemes = ["orders"]
+
+[package.metadata.hyperpane.ios.usage]
+location = "Shows the stores near you."
+```
+
+| Key | Default | Becomes |
+| --- | --- | --- |
+| `name` | `Hyperpane` | The app's name: the bundle's directory name, `CFBundleName` and `CFBundleDisplayName`, and the window title on macOS. |
+| `bundle-id` | `build.fusor.hyperpane` | `CFBundleIdentifier`. |
+| `ios.url-schemes` | none | `CFBundleURLTypes`: URLs with these schemes open the app. |
+| `ios.usage` | none | One usage description per key, which iOS shows when it asks the person for access (table below). |
+
+| `ios.usage` key | Info.plist key |
+| --- | --- |
+| `camera` | `NSCameraUsageDescription` |
+| `microphone` | `NSMicrophoneUsageDescription` |
+| `location` | `NSLocationWhenInUseUsageDescription` |
+| `face-id` | `NSFaceIDUsageDescription` |
+| `photo-library-add` | `NSPhotoLibraryAddUsageDescription` |
+
+`--name` and `--bundle-id` override the declared values. An unknown key or
+value stops the CLI with a `configuration` error that names it. `--dist` and
+`--url` read no manifest, so with them only the flags and the defaults apply.
+
+### Opening the app with a URL
+
+For a scheme in `url-schemes`, such as `xcrun simctl openurl booted
+orders://cart`, iOS asks the person to confirm and then:
+
+- if the app is not running, launches it, and the page's first
+  `hyperpane.call("app.launch")` returns `{ "url": "orders://cart" }`;
+- if it is running, brings it forward and sends the page an `app.opened`
+  event with `{ "url": "orders://cart" }`.
+
 ## Building the host
 
 The executable is the same `hyperpane-host` that runs in a macOS window,
@@ -63,9 +109,9 @@ are stored inline:
 
 | Key | Value | Why |
 | --- | --- | --- |
-| `CFBundleIdentifier` | `--bundle-id`, default `build.fusor.hyperpane` | The app's identity. Installing an app with the same identifier replaces it; `simctl launch` and `terminate` address it. |
+| `CFBundleIdentifier` | `bundle-id` (above), default `build.fusor.hyperpane` | The app's identity. Installing an app with the same identifier replaces it; `simctl launch` and `terminate` address it. |
 | `CFBundleExecutable` | `hyperpane-host` | The file iOS starts. |
-| `CFBundleName`, `CFBundleDisplayName` | `--name`, default `Hyperpane` | The name under the icon. |
+| `CFBundleName`, `CFBundleDisplayName` | `name` (above), default `Hyperpane` | The name under the icon. |
 | `CFBundlePackageType` | `APPL` | Marks the bundle as an application. |
 | `CFBundleShortVersionString`, `CFBundleVersion` | `1.0`, `1` | Required version keys; fixed until there is a release process. |
 | `LSRequiresIPhoneOS` | true | An iOS app. |
@@ -75,6 +121,8 @@ are stored inline:
 | `DTSDKName` | `iphonesimulator` and the SDK version from `xcrun --sdk iphonesimulator --show-sdk-version` | The SDK the bundle was assembled with. |
 | `UILaunchScreen` | an empty dictionary | Without a launch screen iOS runs the app in a 320 by 480 point compatibility window. An empty one shows the system background and gives the app the whole screen. |
 | `UIApplicationSceneManifest` | `UIApplicationSupportsMultipleScenes` false | Opts the app into the scene lifecycle, whose scene delegate creates the host's window; one scene at a time. |
+| `CFBundleURLTypes` | one entry with `url-schemes`, when declared | URLs with these schemes open the app. |
+| `NS…UsageDescription` | the `usage` strings, when declared | Why the app asks for access. |
 
 ## The simulator
 

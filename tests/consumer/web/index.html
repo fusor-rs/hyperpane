@@ -28,5 +28,13 @@
       <p id="fetch">{{ state.fetch_status() }}</p>
     </main>
   </App>
+  <p id="opened"></p>
+  <script>
+    if (window.hyperpane) {
+      const show = (url) => { document.querySelector('#opened').textContent = `Opened ${url}`; };
+      hyperpane.call('app.launch').then((launch) => launch && show(launch.url));
+      hyperpane.on('app.opened', ({ url }) => show(url));
+    }
+  </script>
 </body>
 </html>

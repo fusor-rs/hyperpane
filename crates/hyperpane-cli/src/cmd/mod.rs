@@ -3,6 +3,7 @@ mod doctor;
 mod run;
 mod upgrade;
 
+use crate::project::{Declaration, IosDeclaration};
 use clap::{Args, Parser, Subcommand};
 use hyperpane_shell::{DEFAULT_NAME, Error};
 use std::path::PathBuf;
@@ -39,18 +40,56 @@ enum Command {
 /// `bundle`.
 #[derive(Args)]
 pub(crate) struct AppOptions {
-    /// The app's name
-    #[arg(long, default_value = DEFAULT_NAME)]
-    pub(crate) name: String,
-    /// The app's bundle identifier
-    #[arg(long, default_value = DEFAULT_BUNDLE_ID, requires = "ios")]
-    pub(crate) bundle_id: String,
+    #[arg(
+        long,
+        help = format!(
+            "The app's name [default: `name` in [package.metadata.hyperpane], or {DEFAULT_NAME}]"
+        )
+    )]
+    name: Option<String>,
+    #[arg(
+        long,
+        requires = "ios",
+        help = format!(
+            "The app's bundle identifier [default: `bundle-id` in \
+                [package.metadata.hyperpane], or {DEFAULT_BUNDLE_ID}]"
+        )
+    )]
+    bundle_id: Option<String>,
     /// A JavaScript file to inject into every page; repeatable
     #[arg(long = "script")]
-    pub(crate) scripts: Vec<PathBuf>,
+    scripts: Vec<PathBuf>,
     /// Use this host executable instead of building one from this checkout
     #[arg(long)]
+    host_binary: Option<PathBuf>,
+}
+
+/// The app `run` and `bundle` build: the options given, then what the
+/// application declares, then the defaults.
+pub(crate) struct App {
+    pub(crate) name: String,
+    pub(crate) bundle_id: String,
+    pub(crate) scripts: Vec<PathBuf>,
     pub(crate) host_binary: Option<PathBuf>,
+    pub(crate) ios: IosDeclaration,
+}
+
+impl AppOptions {
+    pub(crate) fn declared(self, declaration: Declaration) -> App {
+        App {
+            name: self
+                .name
+                .or(declaration.name)
+                .unwrap_or_else(|| DEFAULT_NAME.to_owned()),
+            bundle_id: self
+                .bundle_id
+                .or(declaration.bundle_id)
+                .unwrap_or_else(|| DEFAULT_BUNDLE_ID.to_owned()),
+            scripts: self.scripts,
+            host_binary: self.host_binary,
+            ios: declaration.ios,
+        }
+    }
 }
 
 impl Cli {

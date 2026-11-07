@@ -108,14 +108,14 @@ hyperpane upgrade
 - **Shared memory when the app needs it.** fusor's threaded worker pools need `SharedArrayBuffer`, which WebKit exposes only on an `http://` origin with the cross-origin isolation headers. For those apps the host serves from a small server on the device's own `127.0.0.1` instead.
 - **Feels like an app.** No link previews, tap highlights or long-press callouts; links to other sites open in the system browser; if iOS ends the page's process in the background, the host reloads the current route.
 - **No Xcode project.** The CLI assembles the `.app` bundle itself, with its `Info.plist`, and installs and launches it with `xcrun simctl`.
-- **A contract you can read.** Pages talk to the host with `window.ipc.postMessage`; the host writes one JSON line per event. When the CLI's standard output is not a terminal, it passes those lines on for scripts.
+- **A contract you can read.** Pages call the host and listen to it through `window.hyperpane`, starting with the URL that opened the app; the host writes one JSON line per event. When the CLI's standard output is not a terminal, it passes those lines on for scripts.
 
 ## Documentation
 
 | Guide | Covers |
 | --- | --- |
-| [The host's contract](docs/consumption.md) | What the host reads from fusor's output, how it serves it, the loopback rule, page messages and the JSON events |
-| [iOS](docs/ios.md) | The app bundle, every `Info.plist` key, the simulator flow, how the app feels, and what your HTML must do |
+| [The host's contract](docs/consumption.md) | What the host reads from fusor's output, how it serves it, the loopback rule, the bridge and the JSON events |
+| [iOS](docs/ios.md) | Declaring the app, the app bundle, every `Info.plist` key, the simulator flow, how the app feels, and what your HTML must do |
 | [Contributing](CONTRIBUTING.md) | Setup, checks, the fusor checkout the tests use, and releasing |
 
 ## Status and known limitations

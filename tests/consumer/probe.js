@@ -63,6 +63,24 @@
     };
   };
 
+  // wry defines window.ipc in the top frame only; a subframe posts to WebKit's handler directly.
+  const foreignCall = () => new Promise((resolve) => {
+    const frame = document.createElement('iframe');
+    frame.srcdoc = `<script>window.webkit.messageHandlers.ipc.postMessage(
+      '{"type":"call","id":1,"name":"app.launch","args":{}}')<\/script>`;
+    frame.addEventListener('load', resolve, { once: true });
+    document.body.append(frame);
+  });
+  const bridge = async () => {
+    await foreignCall();
+    return {
+      launch: await hyperpane.call('app.launch'),
+      unknown: await hyperpane.call('consumer.unknown')
+        .then((ok) => ({ ok }), (error) => ({ kind: error.kind })),
+      platform: /iPhone|iPad/.test(navigator.userAgent) ? 'ios' : 'macos',
+    };
+  };
+
   window.addEventListener('load', async () => {
     const saved = sessionStorage.getItem(SAVED);
     if (saved === null) {
@@ -75,7 +93,9 @@
     const first = JSON.parse(saved);
     await hydrated();
     const reload = { path: location.pathname, page: text('#page') };
-    const report = { ...first.report, reload, errors: [...first.errors, ...errors] };
+    const report = {
+      ...first.report, reload, bridge: await bridge(), errors: [...first.errors, ...errors],
+    };
     window.ipc.postMessage(JSON.stringify({ type: 'report', report }));
   });
 })();

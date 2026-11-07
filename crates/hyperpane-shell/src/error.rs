@@ -9,6 +9,7 @@ pub enum ErrorKind {
     Publication,
     Host,
     WebView,
+    Capability,
     Loopback,
     Toolchain,
     Simulator,

@@ -40,7 +40,7 @@ fn run_consumer(platform_arguments: &[&str]) -> Vec<Value> {
         .collect()
 }
 
-fn assert_consumer_ran(events: &[Value], device: &str) {
+fn assert_consumer_ran(events: &[Value], device: &str, platform: &str) {
     let manifest: Value =
         serde_json::from_slice(&fs::read(format!("{DIST}/.fusor-output.json")).unwrap()).unwrap();
     let event = |name: &str| {
@@ -77,23 +77,34 @@ fn assert_consumer_ran(events: &[Value], device: &str) {
         report["reload"],
         json!({ "path": "/details", "page": "Details" })
     );
+    assert_eq!(
+        report["bridge"],
+        json!({ "launch": null, "unknown": { "kind": "capability" }, "platform": platform })
+    );
+    let errors: Vec<_> = events
+        .iter()
+        .filter(|event| event["event"] == "error")
+        .collect();
+    assert_eq!(
+        errors,
+        [&json!({
+            "event": "error",
+            "kind": "web-view",
+            "message": "refused a message from about:srcdoc, \
+                which is not the app's origin hyperpane://localhost",
+            "remedy": "post messages to the host only from the app's own pages",
+        })]
+    );
     let user_agent = report["userAgent"].as_str().unwrap();
     assert!(user_agent.contains(device), "{user_agent}");
 }
 
 #[test]
 fn consumer_runs_in_a_macos_window() {
-    assert_consumer_ran(&run_consumer(&[]), "Macintosh");
+    assert_consumer_ran(&run_consumer(&[]), "Macintosh", "macos");
 }
 
 #[test]
 fn consumer_runs_in_the_ios_simulator() {
-    let ios = [
-        "--ios",
-        "--name",
-        "Consumer",
-        "--bundle-id",
-        "build.fusor.hyperpane.consumer",
-    ];
-    assert_consumer_ran(&run_consumer(&ios), "iPhone");
+    assert_consumer_ran(&run_consumer(&["--ios"]), "iPhone", "ios");
 }

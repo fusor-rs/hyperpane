@@ -1,40 +1,31 @@
-use crate::{
-    Error, ErrorKind,
-    host::{self, Host},
-};
+use crate::{Error, ErrorKind, host::Host};
 use tao::{
     event::{Event, WindowEvent},
-    event_loop::{ControlFlow, EventLoop, EventLoopBuilder},
+    event_loop::{ControlFlow, EventLoop},
     window::{Window, WindowBuilder},
 };
-use wry::WebView;
-
-enum Command {
-    Reload,
-}
 
 /// Opens the window and runs the event loop until the window closes. Returns
 /// only when the window or its web view cannot be created.
 pub(crate) fn run(host: Host) -> Error {
-    let event_loop = EventLoopBuilder::with_user_event().build();
-    let (_window, webview) = match open(host, &event_loop) {
-        Ok(view) => view,
+    let event_loop = EventLoop::new();
+    let _window = match open(host, &event_loop) {
+        Ok(window) => window,
         Err(error) => return error,
     };
-    event_loop.run(move |event, _, control_flow| {
+    event_loop.run(|event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
-        match event {
-            Event::UserEvent(Command::Reload) => host::reload(&webview),
-            Event::WindowEvent {
-                event: WindowEvent::CloseRequested,
-                ..
-            } => *control_flow = ControlFlow::Exit,
-            _ => {}
+        if let Event::WindowEvent {
+            event: WindowEvent::CloseRequested,
+            ..
+        } = event
+        {
+            *control_flow = ControlFlow::Exit;
         }
     })
 }
 
-fn open(host: Host, event_loop: &EventLoop<Command>) -> Result<(Window, WebView), Error> {
+fn open(host: Host, event_loop: &EventLoop<()>) -> Result<Window, Error> {
     let window = WindowBuilder::new()
         .with_title(&host.config.name)
         .build(event_loop)
@@ -45,10 +36,6 @@ fn open(host: Host, event_loop: &EventLoop<Command>) -> Result<(Window, WebView)
                 "run the host from a logged-in desktop session",
             )
         })?;
-    let proxy = event_loop.create_proxy();
-    let webview = host.web_view(&window, move || {
-        // Fails only after the event loop has exited, when nothing is left to reload.
-        let _ = proxy.send_event(Command::Reload);
-    })?;
-    Ok((window, webview))
+    host.show(&window, None)?;
+    Ok(window)
 }

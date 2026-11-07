@@ -2,7 +2,9 @@ use crate::{report, tool};
 use clap::Args;
 use hyperpane_shell::{Error, ErrorKind};
 use serde::Deserialize;
+use serde_json::Value;
 use std::{
+    collections::BTreeMap,
     ffi::OsString,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -44,11 +46,55 @@ struct Package {
 #[derive(Deserialize)]
 struct PackageMetadata {
     fusor: Option<FusorMetadata>,
+    hyperpane: Option<Value>,
 }
 
 #[derive(Deserialize)]
 struct FusorMetadata {
     output: Option<PathBuf>,
+}
+
+/// What an application declares in `[package.metadata.hyperpane]`; nothing
+/// for `--dist`, which has no manifest.
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub(crate) struct Declaration {
+    pub(crate) name: Option<String>,
+    pub(crate) bundle_id: Option<String>,
+    pub(crate) ios: IosDeclaration,
+}
+
+/// `[package.metadata.hyperpane.ios]`
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub(crate) struct IosDeclaration {
+    pub(crate) url_schemes: Vec<String>,
+    pub(crate) usage: BTreeMap<Usage, String>,
+}
+
+/// A key of `[package.metadata.hyperpane.ios.usage]`: why the app uses a
+/// protected resource, which iOS shows when it asks the person.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Usage {
+    Camera,
+    Microphone,
+    Location,
+    FaceId,
+    PhotoLibraryAdd,
+}
+
+impl Usage {
+    /// The Info.plist key that carries the description.
+    pub(crate) fn info_key(self) -> &'static str {
+        match self {
+            Self::Camera => "NSCameraUsageDescription",
+            Self::Microphone => "NSMicrophoneUsageDescription",
+            Self::Location => "NSLocationWhenInUseUsageDescription",
+            Self::FaceId => "NSFaceIDUsageDescription",
+            Self::PhotoLibraryAdd => "NSPhotoLibraryAddUsageDescription",
+        }
+    }
 }
 
 /// The fusor CLI named by `FUSOR_BIN`, otherwise `fusor` on the `PATH`.
@@ -57,13 +103,14 @@ pub(crate) fn fusor() -> Command {
 }
 
 impl Project {
-    /// `--dist`, or the output of `fusor build` run on the application now.
-    pub(crate) fn built(&self) -> Result<PathBuf, Error> {
+    /// `--dist`, or the output of `fusor build` run on the application now,
+    /// and what the application declares.
+    pub(crate) fn built(&self) -> Result<(PathBuf, Declaration), Error> {
         if let Some(dist) = &self.dist {
-            return Ok(dist.clone());
+            return Ok((dist.clone(), Declaration::default()));
         }
         let manifest = self.manifest()?;
-        let (name, output) = application(&manifest)?;
+        let (name, output, declaration) = application(&manifest)?;
         let building = report::step(&format!("Building {name} with fusor"));
         tool::capture(
             fusor()
@@ -74,7 +121,7 @@ impl Project {
             "fix the build errors above; `hyperpane doctor` checks the fusor CLI",
         )?;
         building.done(&format!("Built {name}"));
-        Ok(output)
+        Ok((output, declaration))
     }
 
     fn manifest(&self) -> Result<PathBuf, Error> {
@@ -88,8 +135,9 @@ impl Project {
     }
 }
 
-/// The name of the package of `manifest`, and where `fusor build` writes it.
-fn application(manifest: &Path) -> Result<(String, PathBuf), Error> {
+/// The name of the package of `manifest`, where `fusor build` writes it, and
+/// what it declares.
+fn application(manifest: &Path) -> Result<(String, PathBuf, Declaration), Error> {
     let listing = tool::capture(
         Command::new("cargo")
             .args(["metadata", "--format-version", "1", "--no-deps"])
@@ -105,11 +153,14 @@ fn application(manifest: &Path) -> Result<(String, PathBuf), Error> {
             PROJECT_REMEDY,
         )
     })?;
-    let (name, fusor) = metadata
+    let (name, fusor, hyperpane) = metadata
         .packages
         .into_iter()
         .find(|package| package.manifest_path == manifest)
-        .and_then(|package| Some((package.name, package.metadata?.fusor?)))
+        .and_then(|package| {
+            let metadata = package.metadata?;
+            Some((package.name, metadata.fusor?, metadata.hyperpane))
+        })
         .ok_or_else(|| {
             Error::new(
                 ErrorKind::Configuration,
@@ -121,5 +172,21 @@ fn application(manifest: &Path) -> Result<(String, PathBuf), Error> {
         .parent()
         .expect("a manifest Cargo located is a file in its package directory");
     let output = root.join(fusor.output.unwrap_or_else(|| DEFAULT_OUTPUT.into()));
-    Ok((name, output))
+    Ok((name, output, declaration(manifest, hyperpane)?))
+}
+
+pub(crate) fn declaration(manifest: &Path, hyperpane: Option<Value>) -> Result<Declaration, Error> {
+    let Some(hyperpane) = hyperpane else {
+        return Ok(Declaration::default());
+    };
+    serde_json::from_value(hyperpane).map_err(|error| {
+        Error::new(
+            ErrorKind::Configuration,
+            format!(
+                "[package.metadata.hyperpane] in {} is invalid: {error}",
+                manifest.display()
+            ),
+            "correct it as docs/ios.md describes under \"Declaring the app\"",
+        )
+    })
 }
