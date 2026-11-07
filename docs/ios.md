@@ -68,7 +68,7 @@ On iOS the host is a static library that exports the app's `main`, and the
 CLI links it into each app's `hyperpane-host`. The library is built with:
 
 ```sh
-IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo rustc --release --locked -p hyperpane-shell --lib \
+IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo rustc --release --locked -p hyperpane-apple --lib \
   --crate-type staticlib --target aarch64-apple-ios-sim -- --print native-static-libs
 ```
 
@@ -83,7 +83,7 @@ Release archives ship the simulator library as
 `libhyperpane_host.link`, and the CLI links that one. A CLI built from a
 checkout builds the library from that checkout. One installed from crates.io
 generates a crate in `~/.hyperpane/cache/<version>/<target>/` that depends on
-the `hyperpane-shell` crate of its own version, builds it the same way once,
+the `hyperpane-apple` crate of its own version, builds it the same way once,
 and keeps the two files there; a CLI from a release archive does the same for
 devices, whose library the archive does not ship. `--host-binary <path>`
 replaces all of these with a library you built: for iOS it names the `.a`,

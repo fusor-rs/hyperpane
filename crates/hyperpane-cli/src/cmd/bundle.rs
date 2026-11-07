@@ -11,7 +11,7 @@ use crate::{
     report, tool,
 };
 use clap::Args;
-use hyperpane_shell::{
+use hyperpane_core::{
     BUNDLE_CONFIG, Capability, Error, ErrorKind, Publication, RunConfig, Source, app_group,
     read_script,
 };
@@ -547,7 +547,7 @@ mod tests {
         run_config, widget,
     };
     use crate::project::{Declaration, IosDeclaration, Widget, declaration};
-    use hyperpane_shell::{Capability, Error, ErrorKind};
+    use hyperpane_core::{Capability, Error, ErrorKind};
     use serde_json::{Value, json};
     use std::{fs, path::Path, process::Command};
 

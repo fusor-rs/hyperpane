@@ -10,13 +10,18 @@ it does; don't invent scope, features or options beyond the task.
 
 ## Repository
 
-- `crates/hyperpane-shell`: the host. A library (publication checks, asset
-  source, loopback listener, bridge, window and web view) and the
-  `hyperpane-host` binary, which runs in a window on macOS. On iOS the library
-  exports `main`; the CLI builds it as a static library and links it into each
-  app with that app's entitlements. `src/macos.rs` runs the macOS window with
-  tao; `src/apple/` holds every Objective-C call, with the iOS app and scene
-  delegates in `src/apple/ios/`.
+- `crates/hyperpane-core`: the host's platform-free core. The publication
+  checks and asset responder, the loopback listener, the bridge to the
+  page, and what the host shares with the CLI: the run configuration,
+  capabilities, errors and events. It touches no Apple framework and has
+  no `cfg(target_os)`.
+- `crates/hyperpane-apple`: the host on Apple platforms. A library that
+  shows the core's pages in WKWebView through wry, in a tao window on
+  macOS (`src/macos.rs`) and as an iOS app whose app and scene delegates
+  and native capabilities are in `src/ios/`, and the `hyperpane-host`
+  binary, which runs in a window on macOS. On iOS the library exports
+  `main`; the CLI builds it as a static library and links it into each
+  app with that app's entitlements.
 - `crates/hyperpane-cli`: the `hyperpane` binary (`run`, `bundle`, `doctor`,
   `upgrade`).
   It builds the application with fusor and the host with Cargo, assembles iOS
@@ -44,29 +49,36 @@ Constraints that hold everywhere:
 - Rust 1.85 (edition 2024) is the minimum; don't use newer language or library
   features.
 - Unsafe code and objc2's class and message macros live only in
-  `crates/hyperpane-shell/src/apple/`. Each unsafe block does one operation
-  and carries a `// SAFETY:` comment stating the invariant. The module
-  exposes safe `pub(crate)` functions; no raw pointer or `Retained`
-  Objective-C object crosses its boundary except the view handle wry takes.
-  Where Apple's header nullability is wrong, call through `msg_send!`
-  returning `Option` and cite the header. Delegate methods never panic:
-  they report failures as host events. Swift appears only in app
-  extensions and in per-app shims for Swift-only frameworks, never in the
-  host's own lifecycle. Clippy fences the objc2 macros out of every crate
-  except the shell on iOS; inside the shell, `unsafe_code` and review keep
-  them in `src/apple/`.
-- One host crate for both platforms. The host core is shared; how the app
-  starts and owns its window is per platform: tao on macOS, objc2 in
-  `src/apple/ios/` on iOS. Platform differences live behind
-  `cfg(target_os)` in the smallest region that needs them.
+  `crates/hyperpane-apple/src/ios/`, and objc2, block2 and dispatch2 are
+  dependencies of `hyperpane-apple` alone. Each unsafe block does one
+  operation and carries a `// SAFETY:` comment stating the invariant. The
+  module exposes safe `pub(crate)` functions; no raw pointer or
+  `Retained` Objective-C object crosses its boundary except the view
+  handle wry takes. Where Apple's header nullability is wrong, call
+  through `msg_send!` returning `Option` and cite the header. Delegate
+  methods never panic: they report failures as host events. Swift
+  appears only in app extensions and in per-app shims for Swift-only
+  frameworks, never in the host's own lifecycle. Clippy fences the objc2
+  macros out of every other crate; inside `hyperpane-apple`,
+  `unsafe_code` and review keep them in `src/ios/`.
+- One host for both platforms. `hyperpane-core` is shared and
+  platform-free; how the app starts, owns its window and answers native
+  capability calls is per platform in `hyperpane-apple`: tao in
+  `src/macos.rs`, objc2 in `src/ios/`, each with its own
+  `bridge::Capabilities`. Platform differences live behind
+  `cfg(target_os)` in `hyperpane-apple`, in the smallest region that
+  needs them.
+- Only `hyperpane-apple` depends on wry, tao or objc2: code that needs an
+  Apple framework at run time goes there.
 - hyperpane consumes what `fusor build` publishes and adds nothing to fusor.
-  fusor crates are not dependencies of the shell or the CLI; the consumer takes
+  fusor crates are not dependencies of any hyperpane crate; the consumer takes
   them from the sibling fusor checkout (see `CONTRIBUTING.md`).
 - A gap in fusor gets an issue in fusor-rs/fusor and the narrowest workaround
   here, marked by a one-line comment carrying the issue URL. Never copy fusor
   code into this repository and never fix it in the fusor checkout.
 - Every dependency is pinned to an exact version and must build on Rust 1.85.
-- Every crate shares the version in `[workspace.package]`.
+- Every crate shares the version in `[workspace.package]` and depends on the
+  others through `[workspace.dependencies]`, pinned at that version.
 
 ## The standard
 
@@ -131,8 +143,11 @@ remove them before you finish.
   an external tool (`tool::capture`). Extend them; don't add a second path.
 - One source of truth per constant: file names in a bundle, the minimum iOS,
   pinned versions. Reference the constant in logic and in messages.
-- No speculative generality: no trait with one implementation, generic with one
-  instantiation, option or parameter without a caller that needs it today.
+- No speculative generality: no trait with one implementation (a test
+  double counts as one), generic with one instantiation, option or
+  parameter without a caller that needs it today. A trait models a real
+  seam, such as the platform behind `bridge::Capabilities`; a closed set
+  of variants is an enum matched exhaustively, not a trait.
 - No trivial wrappers, and no `helpers`, `common` or `misc` modules or
   `Manager`, `Helper`, `Util`, `Data`, `Info`, `Impl` or `Wrapper` type names.
   Small general-purpose functions that a command needs but that belong to no
@@ -158,8 +173,9 @@ remove them before you finish.
 - No boolean parameters that switch behavior. Use two functions or an enum.
 - Make invalid states unrepresentable: enums instead of string tags, no
   `Option<Option<T>>`, no paired `Option`s.
-- Default visibility is private, then `pub(crate)`. `pub` only for the API the
-  CLI uses from the shell.
+- Default visibility is private, then `pub(crate)`. `pub` only for the API
+  another workspace crate uses, declared or re-exported in its `lib.rs`;
+  `hyperpane-apple` exports only `start`.
 
 ### Errors
 
@@ -168,11 +184,12 @@ remove them before you finish.
   outcome, stated in a one-line comment.
 - No `unwrap()` outside tests. `expect("…")` only for invariants the code
   guarantees; the message states the invariant.
-- Errors are `hyperpane_shell::Error`: a kind, what failed, and the remedy, an
+- Errors are `hyperpane_core::Error`: a kind, what failed, and the remedy, an
   exact command where one exists.
 - The host's standard output is its contract: one JSON line per event in
-  `docs/consumption.md`. Nothing else goes to the host's standard output, and
-  the CLI prints only through `report.rs`.
+  `docs/consumption.md`, written only by `hyperpane_core::emit`. Nothing else
+  goes to the host's standard output, and the CLI prints only through
+  `report.rs`.
 
 ### Comments: default zero
 
@@ -231,9 +248,10 @@ denies `undocumented_unsafe_blocks`, `multiple_unsafe_ops_per_block`,
 `unnecessary_safety_comment`, `unnecessary_safety_doc` and
 `disallowed_macros`, which `clippy.toml` sets to objc2's `define_class!`,
 `msg_send!`, `extern_class!`, `extern_methods!` and `extern_protocol!`.
-`src/apple/mod.rs` expects `unsafe_code` for its module tree. Clippy's
-`disallowed_macros` ignores lint levels below the crate root, so the shell's
-`lib.rs` expects it for the whole crate on iOS.
+`hyperpane-apple`'s `src/ios/mod.rs` expects `unsafe_code` for its module
+tree. Clippy's `disallowed_macros` ignores lint levels below the crate root, so
+`hyperpane-apple`'s `lib.rs` expects it for that crate on iOS; every other
+crate denies it.
 
 ## Checks
 

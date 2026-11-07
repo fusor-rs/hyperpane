@@ -1,5 +1,5 @@
 use super::{push, scene::SceneDelegate};
-use crate::{Capability, host::Host};
+use hyperpane_core::{Capability, Host};
 use objc2::{
     ClassType, MainThreadMarker, MainThreadOnly, define_class, rc::Retained,
     runtime::NSObjectProtocol,

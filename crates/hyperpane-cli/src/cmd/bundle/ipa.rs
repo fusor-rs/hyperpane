@@ -2,7 +2,7 @@ use super::{
     OCCUPIED_REMEDY, OUT_REMEDY, SCRATCH_REMEDY, copy_directory, remove_previous, scratch,
 };
 use crate::tool;
-use hyperpane_shell::{BUNDLE_CONFIG, Error, ErrorKind};
+use hyperpane_core::{BUNDLE_CONFIG, Error, ErrorKind};
 use std::{
     ffi::OsStr,
     path::{Path, PathBuf},

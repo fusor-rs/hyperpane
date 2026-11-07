@@ -56,7 +56,7 @@ struct OutputManifest {
 
 /// Which origin a publication must be served from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Origin {
+pub(crate) enum Origin {
     /// `hyperpane://localhost`, reachable only from the web view.
     CustomScheme,
     /// A loopback HTTP listener sending the cross-origin isolation headers,
@@ -123,18 +123,18 @@ impl Publication {
         })
     }
 
-    pub fn generation(&self) -> &str {
+    pub(crate) fn generation(&self) -> &str {
         &self.generation
     }
 
-    pub fn origin(&self) -> Origin {
+    pub(crate) fn origin(&self) -> Origin {
         self.origin
     }
 
     /// Exact files only. A directory serves its `index.html`, and a document
     /// request under a declared history fallback prefix serves the root
     /// `index.html`; everything else is 404.
-    pub(crate) fn respond<T>(&self, request: &Request<T>) -> Asset {
+    pub fn respond<T>(&self, request: &Request<T>) -> Asset {
         let url_path = request.uri().path();
         if !matches!(*request.method(), Method::GET | Method::HEAD) {
             return self.response(StatusCode::METHOD_NOT_ALLOWED, PLAIN_TEXT, Vec::new());

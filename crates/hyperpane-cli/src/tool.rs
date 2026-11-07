@@ -1,4 +1,4 @@
-use hyperpane_shell::{Error, ErrorKind};
+use hyperpane_core::{Error, ErrorKind};
 use std::process::{Command, Output};
 
 /// Runs `command` to completion and returns its standard output.

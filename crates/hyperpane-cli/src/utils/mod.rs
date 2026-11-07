@@ -1,5 +1,5 @@
 use crate::tool;
-use hyperpane_shell::ErrorKind;
+use hyperpane_core::ErrorKind;
 use std::process::Command;
 
 /// Runs `command` and returns its trimmed standard output, or what went wrong

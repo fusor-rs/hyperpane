@@ -1,6 +1,6 @@
 use super::IosPlatform;
 use crate::{host::MINIMUM_IOS, tool};
-use hyperpane_shell::{Error, ErrorKind};
+use hyperpane_core::{Error, ErrorKind};
 use std::{
     fs,
     path::{Path, PathBuf},

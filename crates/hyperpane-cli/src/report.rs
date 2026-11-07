@@ -2,7 +2,7 @@
 //! a banner, `○` when work starts, `✓` when it is done and `✗` for a failure.
 //! The host's JSON events are also written to standard output when it is not
 //! a terminal, for scripts and the consumer test.
-use hyperpane_shell::{Error, HostEvent};
+use hyperpane_core::{Error, HostEvent};
 use std::{
     io::{self, IsTerminal, Write},
     sync::OnceLock,

@@ -1,0 +1,19 @@
+//! The hyperpane host's platform-free core: what it serves from a fusor
+//! publication, the bridge to the page, and the run configuration,
+//! capabilities, errors and events it shares with the CLI.
+//! `hyperpane-apple` runs it on macOS and iOS.
+pub mod bridge;
+mod capability;
+mod config;
+mod error;
+mod event;
+mod host;
+mod loopback;
+mod publication;
+
+pub use capability::{Capability, WIDGET_DOCUMENT_KEY, app_group};
+pub use config::{BUNDLE_CONFIG, DEFAULT_NAME, RunConfig, Source, read_script};
+pub use error::{Error, ErrorKind};
+pub use event::{HostEvent, emit};
+pub use host::{Host, SCHEME, leaves_app};
+pub use publication::Publication;

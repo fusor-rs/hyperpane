@@ -1,0 +1,22 @@
+[package]
+name = "hyperpane-core"
+description = "The hyperpane host's platform-free core: serving a fusor publication and the bridge to the page"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+keywords = ["fusor", "ios", "macos", "webview", "wasm"]
+categories = ["gui", "wasm"]
+
+[dependencies]
+http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

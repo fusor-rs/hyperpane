@@ -1,5 +1,5 @@
 use crate::tool;
-use hyperpane_shell::{Error, ErrorKind};
+use hyperpane_core::{Error, ErrorKind};
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,

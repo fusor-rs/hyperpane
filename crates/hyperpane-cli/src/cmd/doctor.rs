@@ -5,7 +5,7 @@ use crate::{
     utils::output,
 };
 use clap::Args;
-use hyperpane_shell::{Error, ErrorKind};
+use hyperpane_core::{Error, ErrorKind};
 use serde::Deserialize;
 use std::process::Command;
 

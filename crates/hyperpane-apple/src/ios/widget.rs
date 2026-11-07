@@ -1,5 +1,4 @@
-use super::{arguments, unknown_call};
-use crate::{
+use hyperpane_core::{
     Error, ErrorKind, WIDGET_DOCUMENT_KEY, app_group,
     bridge::{self, NativeCall},
 };
@@ -38,9 +37,11 @@ struct Document {
 /// Runs a `widget.*` call, which answers through [`bridge::answer`].
 pub(super) fn call(call: &NativeCall) {
     let result = match call.name.as_str() {
-        "widget.update" => arguments(call, CALLS_REMEDY).and_then(|document| update(&document)),
+        "widget.update" => call
+            .arguments(CALLS_REMEDY)
+            .and_then(|document| update(&document)),
         "widget.clear" => clear(),
-        _ => Err(unknown_call(call, CALLS_REMEDY)),
+        _ => Err(call.unknown(CALLS_REMEDY)),
     };
     bridge::answer(call.id, result.map(|()| Value::Null));
 }

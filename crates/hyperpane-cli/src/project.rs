@@ -1,6 +1,6 @@
 use crate::{report, tool};
 use clap::Args;
-use hyperpane_shell::{Capability, Error, ErrorKind};
+use hyperpane_core::{Capability, Error, ErrorKind};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{

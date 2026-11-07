@@ -75,10 +75,10 @@ needs a manual run on both platforms of a fusor application with a
 ## Releasing
 
 Every crate shares one version: `version` under `[workspace.package]` in the
-root `Cargo.toml`. A release publishes `hyperpane-shell` and `hyperpane-cli` at
-that version and attaches an archive for Macs with Apple silicon.
+root `Cargo.toml`. A release publishes every crate in `crates/` at that version
+and attaches an archive for Macs with Apple silicon.
 
-1. Bump the version and the `=x.y.z` pin of `hyperpane-shell` under
+1. Bump the version and the `=x.y.z` pins of the hyperpane crates under
    `[workspace.dependencies]`, run `just check` so `Cargo.lock` follows, and
    merge that to `main` with CI passing.
 2. On GitHub, publish a release whose tag is the version with a `v`, such as

@@ -4,7 +4,7 @@ use crate::{
     project::{Color, IosDeclaration},
     tool,
 };
-use hyperpane_shell::{Error, ErrorKind};
+use hyperpane_core::{Error, ErrorKind};
 use serde_json::{Value, json};
 use std::{fs, path::Path, process::Command};
 

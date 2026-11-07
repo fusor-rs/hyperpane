@@ -14,14 +14,14 @@ lint:
     cargo fmt --manifest-path tests/consumer/Cargo.toml -- --check
     cargo test --workspace --locked
     cargo clippy --workspace --all-targets --locked -- -D warnings
-    cargo clippy -p hyperpane-shell --target aarch64-apple-ios-sim --locked -- -D warnings
-    cargo check -p hyperpane-shell --target aarch64-apple-ios --locked
+    cargo clippy -p hyperpane-apple --target aarch64-apple-ios-sim --locked -- -D warnings
+    cargo check -p hyperpane-apple --target aarch64-apple-ios --locked
     cargo clippy --manifest-path tests/consumer/Cargo.toml --target wasm32-unknown-unknown --locked -- -D warnings
     cargo doc --workspace --no-deps --locked
 
 msrv:
     cargo +1.85 test --workspace --locked
-    cargo +1.85 check -p hyperpane-shell --target aarch64-apple-ios-sim --locked
+    cargo +1.85 check -p hyperpane-apple --target aarch64-apple-ios-sim --locked
 
 # Downloads the tools fusor builds with (wasm-bindgen and others) once.
 setup:
@@ -64,7 +64,7 @@ archive:
     mkdir -p "$staging/bin" "$staging/hosts/$target" "$staging/hosts/aarch64-apple-ios-sim" "$out"
     cp "target/$target/release/hyperpane" "$staging/bin/"
     cp "target/$target/release/hyperpane-host" "$staging/hosts/$target/"
-    library=target/aarch64-apple-ios-sim/release/libhyperpane_shell
+    library=target/aarch64-apple-ios-sim/release/libhyperpane_apple
     cp "$library.a" "$staging/hosts/aarch64-apple-ios-sim/libhyperpane_host.a"
     cp "$library.link" "$staging/hosts/aarch64-apple-ios-sim/libhyperpane_host.link"
     cp LICENSE README.md "$staging/"

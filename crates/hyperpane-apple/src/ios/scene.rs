@@ -1,7 +1,9 @@
-use super::{app::PENDING, push};
-use crate::{
-    Error, ErrorKind,
-    bridge::{self, HostEvent, Launch},
+use super::{IosCapabilities, app::PENDING, push};
+use crate::webview;
+use hyperpane_core::{
+    Error, ErrorKind, HostEvent,
+    bridge::{self, Launch},
+    emit,
 };
 use objc2::{
     MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained,
@@ -12,7 +14,7 @@ use objc2_ui_kit::{
     UIOpenURLContext, UIResponder, UIScene, UISceneConnectionOptions, UISceneDelegate,
     UISceneSession, UIView, UIViewController, UIWindow, UIWindowScene, UIWindowSceneDelegate,
 };
-use std::{cell::RefCell, ffi::c_void, process, ptr::NonNull};
+use std::{cell::RefCell, ffi::c_void, process, ptr::NonNull, rc::Rc};
 use wry::raw_window_handle::{
     HandleError, HasWindowHandle, RawWindowHandle, UiKitWindowHandle, WindowHandle,
 };
@@ -39,7 +41,7 @@ define_class!(
             options: &UISceneConnectionOptions,
         ) {
             if let Err(error) = show(scene, launch(options), self.mtm()) {
-                bridge::emit(&HostEvent::Error(error));
+                emit(&HostEvent::Error(error));
                 process::exit(1);
             }
         }
@@ -78,7 +80,10 @@ fn show(
             "restart the app",
         )
     })?;
-    host.show(&ViewHandle(view), launch)?;
+    let capabilities = Rc::new(IosCapabilities {
+        declared: host.config.capabilities.clone(),
+    });
+    webview::show(host, &ViewHandle(view), launch, capabilities)?;
     WINDOW.set(Some(window));
     Ok(())
 }

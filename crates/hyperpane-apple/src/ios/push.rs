@@ -1,10 +1,10 @@
-use super::{arguments, unknown_call};
-use crate::{
-    Error, ErrorKind,
-    bridge::{self, CallId, HostEvent, Launch, NativeCall, NotificationResponse},
-};
 use block2::{DynBlock, RcBlock};
 use dispatch2::DispatchQueue;
+use hyperpane_core::{
+    Error, ErrorKind, HostEvent,
+    bridge::{self, CallId, Launch, NativeCall, NotificationResponse},
+    emit,
+};
 use objc2::{
     MainThreadMarker, MainThreadOnly, define_class, msg_send,
     rc::Retained,
@@ -115,20 +115,20 @@ pub(super) fn install(main_thread: MainThreadMarker) {
 pub(super) fn call(call: &NativeCall) {
     let id = call.id;
     let started = match call.name.as_str() {
-        "push.requestPermission" => {
-            arguments(call, CALLS_REMEDY).map(|permission| request_permission(id, &permission))
-        }
+        "push.requestPermission" => call
+            .arguments(CALLS_REMEDY)
+            .map(|permission| request_permission(id, &permission)),
         "push.register" => {
             register(id);
             Ok(())
         }
-        "push.setBadge" => {
-            arguments(call, CALLS_REMEDY).map(|badge: Badge| set_badge(id, badge.count))
-        }
-        "push.schedule" => {
-            arguments(call, CALLS_REMEDY).and_then(|schedule| self::schedule(id, &schedule))
-        }
-        _ => Err(unknown_call(call, CALLS_REMEDY)),
+        "push.setBadge" => call
+            .arguments(CALLS_REMEDY)
+            .map(|badge: Badge| set_badge(id, badge.count)),
+        "push.schedule" => call
+            .arguments(CALLS_REMEDY)
+            .and_then(|schedule| self::schedule(id, &schedule)),
+        _ => Err(call.unknown(CALLS_REMEDY)),
     };
     if let Err(error) = started {
         bridge::answer(id, Err(error));
@@ -143,7 +143,7 @@ pub(super) fn launch(options: &UISceneConnectionOptions) -> Option<Launch> {
     match notification_response(&response) {
         Ok(response) => Some(Launch::Notification(response)),
         Err(error) => {
-            bridge::emit(&HostEvent::Error(error));
+            emit(&HostEvent::Error(error));
             None
         }
     }
@@ -238,7 +238,7 @@ fn received(notification: &UNNotification) {
     // UIKit calls this only for an app in the foreground, whose scene shows the page.
     match user_info(notification) {
         Ok(info) => bridge::event(RECEIVED_EVENT, json!({ "userInfo": info })),
-        Err(error) => bridge::emit(&HostEvent::Error(error)),
+        Err(error) => emit(&HostEvent::Error(error)),
     }
 }
 
@@ -253,7 +253,7 @@ fn opened(response: &UNNotificationResponse) {
     }
     match notification_response(response) {
         Ok(response) => bridge::event(OPENED_EVENT, json!(response)),
-        Err(error) => bridge::emit(&HostEvent::Error(error)),
+        Err(error) => emit(&HostEvent::Error(error)),
     }
 }
 

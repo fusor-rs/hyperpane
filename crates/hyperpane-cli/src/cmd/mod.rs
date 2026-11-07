@@ -5,7 +5,7 @@ mod upgrade;
 
 use crate::project::{Declaration, IosDeclaration};
 use clap::{Args, Parser, Subcommand};
-use hyperpane_shell::{DEFAULT_NAME, Error};
+use hyperpane_core::{DEFAULT_NAME, Error};
 use std::path::PathBuf;
 
 const DEFAULT_BUNDLE_ID: &str = "build.fusor.hyperpane";

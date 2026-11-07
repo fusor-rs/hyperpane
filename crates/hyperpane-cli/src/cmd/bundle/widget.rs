@@ -3,7 +3,7 @@ use super::{
     app_group_entitlement, entitlements_plist, escape_xml, fill, link, sign, write_scratch,
 };
 use crate::{host::MINIMUM_IOS, project::Widget};
-use hyperpane_shell::{Error, ErrorKind, WIDGET_DOCUMENT_KEY, app_group};
+use hyperpane_core::{Error, ErrorKind, WIDGET_DOCUMENT_KEY, app_group};
 use std::{fs, path::Path, process::Command};
 
 const WIDGET_SOURCE: &str = include_str!("widget/Widget.swift");

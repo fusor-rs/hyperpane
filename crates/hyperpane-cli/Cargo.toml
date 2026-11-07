@@ -21,7 +21,7 @@ path = "tests/consumer.rs"
 test = false
 
 [dependencies]
-hyperpane-shell.workspace = true
+hyperpane-core.workspace = true
 clap.workspace = true
 semver.workspace = true
 serde.workspace = true

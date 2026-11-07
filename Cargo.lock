@@ -968,25 +968,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "hyperpane-cli"
-version = "0.1.0"
-dependencies = [
- "clap",
- "hyperpane-shell",
- "semver",
- "serde",
- "serde_json",
- "tempfile",
-]
-
-[[package]]
-name = "hyperpane-shell"
+name = "hyperpane-apple"
 version = "0.1.0"
 dependencies = [
  "block2",
  "clap",
  "dispatch2",
- "http",
+ "hyperpane-core",
  "objc2",
  "objc2-foundation",
  "objc2-ui-kit",
@@ -994,9 +982,30 @@ dependencies = [
  "serde",
  "serde_json",
  "tao",
- "tempfile",
  "webbrowser",
  "wry",
+]
+
+[[package]]
+name = "hyperpane-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "hyperpane-core",
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "hyperpane-core"
+version = "0.1.0"
+dependencies = [
+ "http",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

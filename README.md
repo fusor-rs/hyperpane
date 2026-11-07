@@ -72,7 +72,7 @@ Add the `export` line to your shell profile. To select a release, append `-s -- 
 cargo install hyperpane-cli --locked
 ```
 
-The first run for each platform installs the matching host, the `hyperpane-shell` crate at the same version, with Cargo into `~/.hyperpane/cache`. That needs the Rust target for it, such as `rustup target add aarch64-apple-ios-sim`.
+The first run for each platform installs the matching host, the `hyperpane-apple` crate at the same version, with Cargo into `~/.hyperpane/cache`. That needs the Rust target for it, such as `rustup target add aarch64-apple-ios-sim`.
 
 ### Install from a checkout
 
@@ -157,7 +157,7 @@ hyperpane is v0.1 and experimental. Until 1.0, each minor release may change the
 
 ## Contributing
 
-hyperpane is an open source project in early development. The [contributing guide](CONTRIBUTING.md) covers the setup, checks and workflow. The host lives in `crates/hyperpane-shell`, the `hyperpane` command in `crates/hyperpane-cli`, and the test application in `tests/consumer`.
+hyperpane is an open source project in early development. The [contributing guide](CONTRIBUTING.md) covers the setup, checks and workflow. The host lives in `crates/hyperpane-core` and `crates/hyperpane-apple`, the `hyperpane` command in `crates/hyperpane-cli`, and the test application in `tests/consumer`.
 
 hyperpane is built with the help of AI tools, mainly Claude Code, under the same rules the project asks of contributors: see [Using AI tools](CONTRIBUTING.md#using-ai-tools).
 

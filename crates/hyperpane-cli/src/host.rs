@@ -1,5 +1,5 @@
 use crate::{report, tool};
-use hyperpane_shell::{Error, ErrorKind};
+use hyperpane_core::{Error, ErrorKind};
 use serde::Deserialize;
 use std::{
     env, fs, io,
@@ -8,7 +8,7 @@ use std::{
 };
 
 pub(crate) const HOST_BINARY: &str = "hyperpane-host";
-const SHELL_PACKAGE: &str = "hyperpane-shell";
+const HOST_PACKAGE: &str = "hyperpane-apple";
 /// The iOS host as a release ships it, and as a CLI from crates.io builds it.
 const HOST_LIBRARY: &str = "libhyperpane_host.a";
 /// A host library's link flags are in the file beside it with this extension.
@@ -16,7 +16,7 @@ const LINK_FLAGS_EXTENSION: &str = "link";
 /// The package a CLI installed from crates.io generates to build the host
 /// library; its library is [`HOST_LIBRARY`].
 const WRAPPER_PACKAGE: &str = "hyperpane-host";
-const WRAPPER_SOURCE: &str = "use hyperpane_shell as _;\n";
+const WRAPPER_SOURCE: &str = "use hyperpane_apple as _;\n";
 /// The line on which rustc prints what a static library must be linked with.
 const NATIVE_LIBRARIES: &str = "note: native-static-libs:";
 pub(crate) const IOS_SIMULATOR_TARGET: &str = "aarch64-apple-ios-sim";
@@ -36,7 +36,7 @@ const SHIPPED_HOSTS: &str = "../hosts";
 const INSTALLED_HOSTS: &str = ".hyperpane/cache";
 /// The checkout this CLI was built from, when it was built from one.
 const WORKSPACE_MANIFEST: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml");
-/// Every crate shares the workspace version, so it is also the shell's.
+/// Every crate shares the workspace version, so it is also [`HOST_PACKAGE`]'s.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const HOST_REMEDY: &str = "fix the errors above, or pass a prebuilt host with --host-binary";
 
@@ -140,7 +140,7 @@ fn build_executable(target: &str) -> Result<PathBuf, Error> {
             .args(["--manifest-path", WORKSPACE_MANIFEST])
             .args([
                 "--package",
-                SHELL_PACKAGE,
+                HOST_PACKAGE,
                 "--bin",
                 HOST_BINARY,
                 "--target",
@@ -160,7 +160,7 @@ fn build_library_from_checkout(target: &str) -> Result<HostLibrary, Error> {
     let building = report::step(&format!("Building {HOST_BINARY} for {target}"));
     let library = build_library(
         cargo()
-            .args(["rustc", "--locked", "--package", SHELL_PACKAGE])
+            .args(["rustc", "--locked", "--package", HOST_PACKAGE])
             .args(["--manifest-path", WORKSPACE_MANIFEST]),
         target,
     )?;
@@ -255,7 +255,7 @@ fn install_executable(target: &str) -> Result<PathBuf, Error> {
     ));
     tool::capture(
         cargo()
-            .args(["install", "--locked", "--quiet", SHELL_PACKAGE])
+            .args(["install", "--locked", "--quiet", HOST_PACKAGE])
             .args(["--version", &format!("={VERSION}")])
             .args(["--bin", HOST_BINARY, "--target", target, "--root"])
             .arg(&root),
@@ -267,7 +267,7 @@ fn install_executable(target: &str) -> Result<PathBuf, Error> {
 }
 
 /// `cargo install` installs executables only, so the library is built from a
-/// generated crate that depends on the shell at this CLI's version.
+/// generated crate that depends on [`HOST_PACKAGE`] at this CLI's version.
 /// Installs once per version and target, like [`install_executable`].
 fn install_library(target: &str) -> Result<HostLibrary, Error> {
     let root = installed(target)?;
@@ -311,7 +311,7 @@ edition = "2024"
 crate-type = ["staticlib"]
 
 [dependencies]
-{SHELL_PACKAGE} = "={VERSION}"
+{HOST_PACKAGE} = "={VERSION}"
 "#
         ),
     )
@@ -352,7 +352,7 @@ fn cargo() -> Command {
 #[cfg(test)]
 mod tests {
     use super::link_flags;
-    use hyperpane_shell::{Error, ErrorKind};
+    use hyperpane_core::{Error, ErrorKind};
 
     #[test]
     fn link_flags_are_read_from_cargo_output() {

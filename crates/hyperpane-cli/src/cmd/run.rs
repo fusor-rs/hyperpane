@@ -10,7 +10,7 @@ use crate::{
     report,
 };
 use clap::Args;
-use hyperpane_shell::{Error, ErrorKind};
+use hyperpane_core::{Error, ErrorKind};
 use simulator::Simulator;
 use std::{
     ffi::OsString,

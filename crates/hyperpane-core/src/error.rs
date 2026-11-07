@@ -20,7 +20,7 @@ pub enum ErrorKind {
 /// A failure, what caused it and what to do about it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Error {
-    pub kind: ErrorKind,
+    pub(crate) kind: ErrorKind,
     pub message: String,
     pub remedy: String,
 }
