@@ -75,6 +75,24 @@ pub(crate) struct IosDeclaration {
     /// `Cargo.toml`, and resolved against it when read.
     pub(crate) icon: Option<PathBuf>,
     pub(crate) launch_background: Option<Color>,
+    /// A WidgetKit widget, which also declares the widget capability.
+    pub(crate) widget: Option<Widget>,
+}
+
+impl IosDeclaration {
+    /// `capabilities`, and the widget capability when `widget` declares one.
+    pub(crate) fn declared_capabilities(&self) -> Vec<Capability> {
+        let widget = self.widget.as_ref().map(|_| Capability::Widget);
+        self.capabilities.iter().copied().chain(widget).collect()
+    }
+}
+
+/// `[package.metadata.hyperpane.ios] widget`
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Widget {
+    /// What the widget gallery calls the widget.
+    pub(crate) name: String,
 }
 
 /// A color written `#RRGGBB`.
@@ -225,8 +243,9 @@ pub(crate) fn declaration(manifest: &Path, hyperpane: Option<Value>) -> Result<D
 }
 
 /// Checked before the rest, so that the remedy, not only the message, lists
-/// the capabilities there are.
+/// the capabilities there are. The widget is declared by `ios.widget` alone.
 fn known_capabilities(manifest: &Path, hyperpane: &Value) -> Result<(), Error> {
+    let listed = |capability: &Capability| *capability != Capability::Widget;
     let declared = hyperpane
         .pointer("/ios/capabilities")
         .and_then(Value::as_array);
@@ -234,11 +253,14 @@ fn known_capabilities(manifest: &Path, hyperpane: &Value) -> Result<(), Error> {
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .find(|name| Capability::named(name).is_none());
+        .find(|name| Capability::named(name).filter(listed).is_none());
     let Some(unknown) = unknown else {
         return Ok(());
     };
-    let known: Vec<_> = Capability::ALL.into_iter().map(Capability::name).collect();
+    let known: Vec<_> = Capability::ALL
+        .into_iter()
+        .map(Capability::declaration)
+        .collect();
     Err(Error::new(
         ErrorKind::Configuration,
         format!(
@@ -246,7 +268,7 @@ fn known_capabilities(manifest: &Path, hyperpane: &Value) -> Result<(), Error> {
             manifest.display()
         ),
         format!(
-            "declare only these in ios.capabilities: {}",
+            "declare each capability in [package.metadata.hyperpane.ios] as one of: {}",
             known.join(", ")
         ),
     ))

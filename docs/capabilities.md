@@ -9,11 +9,15 @@ uses in its `Cargo.toml`:
 capabilities = ["push"]
 ```
 
+The widget is declared by its own table instead, `widget = { name = "…" }`
+([Widgets](#widgets)).
+
 Declaring one gives the app what it needs from iOS, such as an entitlement,
 and lets the page make the capability's calls. Calls to a capability the app
 does not declare fail with an error of kind `capability` whose remedy names
-`ios.capabilities`. An unknown name in `ios.capabilities` stops the CLI with a
-`configuration` error that lists the known ones.
+the declaration. An unknown name in `ios.capabilities`, `widget` included,
+stops the CLI with a `configuration` error whose remedy shows how each
+capability is declared.
 
 Capabilities are available on iOS only for now: on macOS every capability call
 fails with an error of kind `capability` whose remedy says so.
@@ -70,3 +74,58 @@ token.
 Not supported: silent pushes and background delivery (`UIBackgroundModes`), a
 notification service extension, notification categories and actions, and
 notifications on macOS.
+
+## Widgets
+
+Declared as `widget = { name = "Orders" }`. A `systemSmall` WidgetKit widget,
+named `name` in the widget gallery, that shows a title and a body the page
+writes.
+
+```toml
+[package.metadata.hyperpane.ios]
+widget = { name = "Orders" }
+```
+
+| Call | Arguments | Result |
+| --- | --- | --- |
+| `widget.update` | `{ title, body }`, strings | `null`, once the document is stored and WidgetKit is asked to reload the widget |
+| `widget.clear` | none | `null`; the widget shows its name again |
+
+Until the page calls `widget.update`, the widget shows its name. Its
+background is set with `containerBackground`, which lets the system remove it
+where it shows widgets without one.
+
+```js
+if (window.hyperpane) {
+  await hyperpane.call('widget.update', { title: 'Order 1042', body: 'Out for delivery' });
+}
+```
+
+**How it works.** The page's document goes, as JSON, into the defaults of the
+App Group `group.<bundle id>` under the key `hyperpane.widget`, where the
+widget reads it; without the App Group's entitlement, `widget.update` and
+`widget.clear` fail with an error of kind `capability`. The host then calls
+`WidgetCenter.shared.reloadAllTimelines()` through a Swift function the CLI
+links into the app, because WidgetKit has no Objective-C interface. The widget
+itself is an app extension the CLI compiles from Swift
+([ios.md](ios.md#extensions)).
+
+**Entitlement.** `com.apple.security.application-groups` holding
+`group.<bundle id>`, for the app and for the widget.
+
+**In the simulator.**
+
+- The CLI installs the widget with the app; `xcrun simctl spawn booted
+  pluginkit -m -p com.apple.widgetkit-extension -i <bundle id>.widget` lists
+  it.
+- `widget.update` stores the document, which `xcrun simctl
+  get_app_container booted <bundle id> groups` locates: it is in
+  `Library/Preferences/group.<bundle id>.plist` of that container.
+- Adding the widget to the home screen and seeing it change take a long press
+  and taps in Simulator.app.
+
+On a device the widget needs its own App ID and provisioning profile with the
+App Group, which hyperpane does not embed yet ([ios.md](ios.md#devices)).
+
+Not supported: other widget families, configurable and interactive widgets,
+Live Activities, and widgets on macOS.

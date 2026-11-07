@@ -1,3 +1,4 @@
+use super::{arguments, unknown_call};
 use crate::{
     Error, ErrorKind,
     bridge::{self, CallId, HostEvent, Launch, NativeCall, NotificationResponse},
@@ -19,7 +20,7 @@ use objc2_user_notifications::{
     UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
     UNTimeIntervalNotificationTrigger, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
-use serde::{Deserialize, de::DeserializeOwned};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
 
@@ -111,23 +112,23 @@ pub(super) fn install(main_thread: MainThreadMarker) {
 }
 
 /// Runs a `push.*` call, which answers through [`bridge::answer`].
-pub(crate) fn call(call: &NativeCall) {
+pub(super) fn call(call: &NativeCall) {
     let id = call.id;
     let started = match call.name.as_str() {
         "push.requestPermission" => {
-            arguments(call).map(|permission| request_permission(id, &permission))
+            arguments(call, CALLS_REMEDY).map(|permission| request_permission(id, &permission))
         }
         "push.register" => {
             register(id);
             Ok(())
         }
-        "push.setBadge" => arguments(call).map(|badge: Badge| set_badge(id, badge.count)),
-        "push.schedule" => arguments(call).and_then(|schedule| self::schedule(id, &schedule)),
-        _ => Err(Error::new(
-            ErrorKind::Capability,
-            format!("the host has no call named {:?}", call.name),
-            CALLS_REMEDY,
-        )),
+        "push.setBadge" => {
+            arguments(call, CALLS_REMEDY).map(|badge: Badge| set_badge(id, badge.count))
+        }
+        "push.schedule" => {
+            arguments(call, CALLS_REMEDY).and_then(|schedule| self::schedule(id, &schedule))
+        }
+        _ => Err(unknown_call(call, CALLS_REMEDY)),
     };
     if let Err(error) = started {
         bridge::answer(id, Err(error));
@@ -170,16 +171,6 @@ pub(super) fn registration_failed(error: &NSError) {
         );
         bridge::answer(id, Err(failure));
     }
-}
-
-fn arguments<T: DeserializeOwned>(call: &NativeCall) -> Result<T, Error> {
-    T::deserialize(&call.args).map_err(|error| {
-        Error::new(
-            ErrorKind::Capability,
-            format!("{} has invalid arguments: {error}", call.name),
-            CALLS_REMEDY,
-        )
-    })
 }
 
 fn request_permission(id: CallId, permission: &Permission) {

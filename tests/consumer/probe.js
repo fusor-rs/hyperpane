@@ -99,6 +99,10 @@
     }
   };
 
+  const widget = () =>
+    hyperpane.call('widget.update', { title: 'Probe', body: 'Written by the consumer probe' })
+      .then((ok) => ({ ok }), (error) => ({ kind: error.kind, remedy: error.remedy }));
+
   window.addEventListener('load', async () => {
     const saved = sessionStorage.getItem(SAVED);
     if (saved === null) {
@@ -116,6 +120,7 @@
       reload,
       bridge: await bridge(),
       push: await push(),
+      widget: await widget(),
       errors: [...first.errors, ...errors],
     };
     window.ipc.postMessage(JSON.stringify({ type: 'report', report }));

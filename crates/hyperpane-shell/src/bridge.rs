@@ -87,6 +87,11 @@ pub(crate) struct CallId {
 /// let go of the page, so that native code may answer at once or later.
 pub(crate) struct NativeCall {
     pub(crate) id: CallId,
+    #[cfg_attr(
+        not(target_os = "ios"),
+        expect(dead_code, reason = "capability calls run only on iOS")
+    )]
+    pub(crate) capability: Capability,
     pub(crate) name: String,
     #[cfg_attr(
         not(target_os = "ios"),
@@ -218,7 +223,7 @@ pub(crate) fn event(name: &'static str, data: Value) {
 }
 
 #[cfg(target_os = "ios")]
-use crate::apple::ios::push::call as native;
+use crate::apple::ios::call as native;
 
 /// The macOS host has no native capabilities yet.
 #[cfg(not(target_os = "ios"))]
@@ -309,7 +314,12 @@ impl Bridge {
             Some(capability)
                 if !cfg!(target_os = "ios") || self.capabilities.contains(&capability) =>
             {
-                return Some(NativeCall { id, name, args });
+                return Some(NativeCall {
+                    id,
+                    capability,
+                    name,
+                    args,
+                });
             }
             Some(capability) => Error::new(
                 ErrorKind::Capability,
@@ -318,9 +328,8 @@ impl Bridge {
                     capability.name()
                 ),
                 format!(
-                    "add \"{}\" to capabilities in [package.metadata.hyperpane.ios] \
-                    and bundle the app again",
-                    capability.name()
+                    "declare {} in [package.metadata.hyperpane.ios] and bundle the app again",
+                    capability.declaration()
                 ),
             ),
             None => Error::new(

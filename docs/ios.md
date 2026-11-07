@@ -23,6 +23,7 @@ capabilities = ["push"]
 url-schemes = ["orders"]
 icon = "icon.png"
 launch-background = "#DF5036"
+widget = { name = "Orders" }
 
 [package.metadata.hyperpane.ios.usage]
 location = "Shows the stores near you."
@@ -37,6 +38,7 @@ location = "Shows the stores near you."
 | `ios.usage` | none | One usage description per key, which iOS shows when it asks the person for access (table below). |
 | `ios.icon` | none | The app icon: one 1024 by 1024 pixel PNG, relative to `Cargo.toml`. Without one, iOS shows a blank icon. |
 | `ios.launch-background` | none | The color iOS shows while the app launches, written `#RRGGBB`. Without one, the launch screen shows the system background. |
+| `ios.widget` | none | A home-screen widget whose gallery name is `name` and whose content the page writes ([Extensions](#extensions), [capabilities.md](capabilities.md#widgets)). |
 
 | `ios.usage` key | Info.plist key |
 | --- | --- |
@@ -145,11 +147,54 @@ Xcode 27.1.
 | `application-identifier` | the bundle identifier | Always, as Xcode does for the simulator without a team. |
 | `keychain-access-groups` | an array holding the bundle identifier | Always, likewise. |
 | `aps-environment` | `development` | With the `push` capability. |
+| `com.apple.security.application-groups` | an array holding `group.` and the bundle identifier | With `ios.widget`, for the app and for its widget. |
 
 The same entitlements go into a device bundle's signature. A device accepts
 them only as the provisioning profile allows, which on a device means the team
 prefix in `application-identifier` and `keychain-access-groups`; that is not
 verified yet ([Devices](#devices)).
+
+### Extensions
+
+An app that declares `ios.widget` gets a WidgetKit extension in
+`PlugIns/<name>Widget.appex`, where `<name>` is the app's name:
+
+```text
+<name>Widget.appex/
+├── HyperpaneWidget  the widget, compiled from Swift
+└── Info.plist
+```
+
+The CLI fills its Swift template, `Widget.swift`, with the App Group, and
+compiles and links it in one step:
+
+```sh
+xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator \
+  -parse-as-library -application-extension -module-name HyperpaneWidget Widget.swift \
+  -Xlinker -e -Xlinker _NSExtensionMain \
+  <the two entitlement sections, as for the host> -o <name>Widget.appex/HyperpaneWidget
+```
+
+`-e _NSExtensionMain` starts the executable in ExtensionFoundation, as every
+app extension starts; with only the template's `@main`, the widget traps at
+launch. The extension's only entitlement is the App Group. For a device the
+link adds no sections, and the CLI signs the extension before the app.
+
+| Info.plist key | Value |
+| --- | --- |
+| `CFBundleIdentifier` | the app's bundle identifier followed by `.widget` |
+| `CFBundleExecutable` | `HyperpaneWidget` |
+| `CFBundleName`, `CFBundleDisplayName` | the `name` in `ios.widget`, which the widget gallery shows |
+| `CFBundlePackageType` | `XPC!`, an app extension |
+| `CFBundleShortVersionString`, `CFBundleVersion`, `MinimumOSVersion` | the app's |
+| `NSExtension` | `NSExtensionPointIdentifier` `com.apple.widgetkit-extension` |
+
+The host's link adds `Reload.swift`, with `-parse-as-library` so that swiftc
+does not compile it as a script with a `main` of its own. It exports
+`hyperpane_widget_reload`, which calls
+`WidgetCenter.shared.reloadAllTimelines()`; the host looks it up with `dlsym`
+when the page writes the widget, so that apps without a widget link without
+it. These steps were last verified with Xcode 27.1 and Swift 6.4.
 
 ## The bundle
 
@@ -162,6 +207,7 @@ verified yet ([Devices](#devices)).
 ├── hyperpane.json            the run configuration
 ├── publication/              a copy of the fusor publication, manifests included
 ├── Assets.car                with an icon or a launch background, and AppIcon*.png beside it
+├── PlugIns/                  with ios.widget, the widget extension (Extensions, above)
 ├── embedded.mobileprovision  a device bundle with --profile
 └── _CodeSignature/           a device bundle
 ```
@@ -220,7 +266,9 @@ hyperpane bundle --ios --device --identity "Apple Development: …" --profile ap
 
 `--device` builds the host library for `aarch64-apple-ios`, links it for
 devices, and signs the bundle with
-`codesign --force --sign <identity> --entitlements <entitlements> <name>.app`.
+`codesign --force --sign <identity> --entitlements <entitlements> <name>.app`,
+after signing its widget extension, if any, the same way with the extension's
+entitlements.
 `--identity` takes a code-signing identity by name or SHA-1 hash, as
 `security find-identity -v -p codesigning` lists them; without it the bundle is
 signed ad hoc (`-`), which seals it, so that `codesign --verify --deep --strict`
@@ -230,9 +278,10 @@ also writes `<name>.ipa` beside the bundle: a zip archive holding
 `Payload/<name>.app`, replacing only an archive hyperpane packaged.
 
 Not built yet, because they need an Apple team and a device: installing and
-launching on a device, an APNs token on a device, uploading to App Store
-Connect, and checking that it accepts the `DT*` keys of a bundle Xcode did not
-build. `hyperpane doctor` shows the code-signing identities it finds.
+launching on a device, an APNs token on a device, the widget extension's own
+App ID and provisioning profile, uploading to App Store Connect, and checking
+that it accepts the `DT*` keys of a bundle Xcode did not build. `hyperpane
+doctor` shows the code-signing identities it finds.
 
 ## The simulator
 
@@ -311,5 +360,4 @@ Not built yet:
 
 - installing on a device, entitlements on a device, and uploading to App Store
   Connect for TestFlight;
-- a widget extension, which is how an iPhone app reaches HomeView;
 - re-checking App Transport Security for the loopback origin on a device.

@@ -36,6 +36,12 @@ export interface Schedule {
   data?: Record<string, unknown>;
 }
 
+/** What the widget shows: the arguments of `widget.update`. */
+export interface WidgetDocument {
+  title: string;
+  body: string;
+}
+
 export interface Hyperpane {
   /** Rejects with a {@link HyperpaneError}. */
   call(name: 'app.launch'): Promise<Launch>;
@@ -46,6 +52,8 @@ export interface Hyperpane {
   call(name: 'push.register'): Promise<{ token: string }>;
   call(name: 'push.setBadge', args: { count: number }): Promise<null>;
   call(name: 'push.schedule', args: Schedule): Promise<null>;
+  call(name: 'widget.update', args: WidgetDocument): Promise<null>;
+  call(name: 'widget.clear'): Promise<null>;
   call(name: string, args?: object): Promise<unknown>;
   /** Returns a function that removes `handler`. */
   on(name: 'app.opened', handler: (data: Opened) => void): () => void;

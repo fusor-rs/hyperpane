@@ -1,8 +1,5 @@
 use super::IosPlatform;
-use crate::{
-    host::{HostLibrary, MINIMUM_IOS},
-    tool,
-};
+use crate::{host::MINIMUM_IOS, tool};
 use hyperpane_shell::{Error, ErrorKind};
 use std::{
     fs,
@@ -13,32 +10,34 @@ use std::{
 /// The `__TEXT` sections the simulator reads an app's entitlements from: the
 /// plist, and the same as DER. Apple documents neither; Xcode writes both.
 const ENTITLEMENT_SECTIONS: [&str; 2] = ["__entitlements", "__ents_der"];
-const LINK_REMEDY: &str = "check swiftc and derq with `hyperpane doctor`; linking the host \
-    with entitlements was last verified with Xcode 27.1";
+const LINK_REMEDY: &str = "check swiftc and derq with `hyperpane doctor`; linking with \
+    entitlements was last verified with Xcode 27.1";
 
-/// Links `library` into `executable` for `platform`. `swiftc` links, so that
-/// Swift sources can join the same link. For the simulator, the `entitlements`
-/// plist goes into the sections the simulator reads, and the link is checked
-/// for both; a device reads them from the code signature instead.
-pub(super) fn link(
-    library: &HostLibrary,
-    platform: &IosPlatform,
-    entitlements: &Path,
-    executable: &Path,
-) -> Result<(), Error> {
+/// `swiftc` for `platform`, which compiles Swift sources and links them with
+/// the libraries given in one step.
+pub(super) fn swiftc(platform: &IosPlatform) -> Command {
     let target = match platform {
         IosPlatform::Simulator => format!("arm64-apple-ios{MINIMUM_IOS}-simulator"),
         IosPlatform::Device(_) => format!("arm64-apple-ios{MINIMUM_IOS}"),
     };
     let mut swiftc = Command::new("xcrun");
+    swiftc.args(["--sdk", platform.sdk(), "swiftc", "-target", &target]);
     swiftc
-        .args(["--sdk", platform.sdk(), "swiftc", "-target", &target])
-        .arg(&library.archive)
-        .args(&library.link_flags)
-        .arg("-o")
-        .arg(executable);
+}
+
+/// Runs `swiftc` with its inputs to link `executable` for `platform`. For the
+/// simulator, the `entitlements` plist goes into the sections the simulator
+/// reads, and the link is checked for both; a device reads them from the code
+/// signature instead.
+pub(super) fn link(
+    swiftc: &mut Command,
+    platform: &IosPlatform,
+    entitlements: &Path,
+    executable: &Path,
+) -> Result<(), Error> {
+    swiftc.arg("-o").arg(executable);
     let IosPlatform::Simulator = platform else {
-        return tool::capture(&mut swiftc, ErrorKind::Toolchain, LINK_REMEDY).map(drop);
+        return tool::capture(swiftc, ErrorKind::Toolchain, LINK_REMEDY).map(drop);
     };
     let files = [entitlements.to_path_buf(), der(entitlements)?];
     for (section, file) in ENTITLEMENT_SECTIONS.into_iter().zip(&files) {
@@ -47,7 +46,7 @@ pub(super) fn link(
             .args(["-Xlinker", section, "-Xlinker"])
             .arg(file);
     }
-    tool::capture(&mut swiftc, ErrorKind::Toolchain, LINK_REMEDY)?;
+    tool::capture(swiftc, ErrorKind::Toolchain, LINK_REMEDY)?;
     check_sections(executable)
 }
 

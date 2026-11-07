@@ -49,16 +49,19 @@ http = "=1.5.0"
 objc2 = { version = "=0.6.5", default-features = false, features = ["std"] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = [
   "std",
+  "NSBundle",
   "NSData",
   "NSDictionary",
   "NSEnumerator",
   "NSError",
+  "NSFileManager",
   "NSJSONSerialization",
   "NSObjCRuntime",
   "NSSet",
   "NSString",
   "NSURL",
   "NSUUID",
+  "NSUserDefaults",
 ] }
 objc2-ui-kit = { version = "=0.3.2", default-features = false, features = [
   "std",

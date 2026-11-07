@@ -174,8 +174,8 @@ Calls named `<capability>.<call>`, such as `push.register`, belong to a
 capability the app declares; [capabilities.md](capabilities.md) lists them
 with their events. Such a call fails with an error of kind `capability` when:
 
-- the app does not declare the capability; the remedy names
-  `ios.capabilities` in `[package.metadata.hyperpane]`;
+- the app does not declare the capability; the remedy names its declaration
+  in `[package.metadata.hyperpane.ios]`;
 - the host runs on macOS, where the remedy says the call "is available on iOS
   for now";
 - the capability refuses it, such as a call with invalid arguments or one

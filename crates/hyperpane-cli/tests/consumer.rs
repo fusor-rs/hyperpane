@@ -19,6 +19,7 @@ const PUSH_PAYLOAD: &str = concat!(
     "/../../tests/consumer/push.json"
 );
 const BUNDLE_ID: &str = "build.fusor.hyperpane.consumer";
+const WIDGET_ID: &str = "build.fusor.hyperpane.consumer.widget";
 const TIMEOUT_SECONDS: &str = "180";
 
 /// Runs the consumer and returns the host's events. `on_ready` runs once, on
@@ -70,7 +71,24 @@ fn push_to_consumer() {
         .expect("xcrun runs");
 }
 
-fn assert_consumer_ran(events: &[Value], device: &str, platform: &str, push: &Value) {
+/// The widget extensions of the booted simulator with the consumer's widget's
+/// identifier.
+fn registered_widgets() -> String {
+    let listing = Command::new("xcrun")
+        .args(["simctl", "spawn", "booted", "pluginkit", "-m"])
+        .args(["-p", "com.apple.widgetkit-extension", "-i", WIDGET_ID])
+        .output()
+        .expect("xcrun runs");
+    String::from_utf8(listing.stdout).expect("pluginkit writes UTF-8")
+}
+
+fn assert_consumer_ran(
+    events: &[Value],
+    device: &str,
+    platform: &str,
+    push: &Value,
+    widget: &Value,
+) {
     let manifest: Value =
         serde_json::from_slice(&fs::read(format!("{DIST}/.fusor-output.json")).unwrap()).unwrap();
     let event = |name: &str| {
@@ -112,6 +130,7 @@ fn assert_consumer_ran(events: &[Value], device: &str, platform: &str, push: &Va
         json!({ "launch": null, "unknown": { "kind": "capability" }, "platform": platform })
     );
     assert_eq!(&report["push"], push);
+    assert_eq!(&report["widget"], widget);
     let errors: Vec<_> = events
         .iter()
         .filter(|event| event["event"] == "error")
@@ -136,12 +155,19 @@ fn consumer_runs_in_a_macos_window() {
         "kind": "capability",
         "remedy": "push.register is available on iOS for now",
     });
-    assert_consumer_ran(&run_consumer(&[], || {}), "Macintosh", "macos", &push);
+    let widget = json!({
+        "kind": "capability",
+        "remedy": "widget.update is available on iOS for now",
+    });
+    let events = run_consumer(&[], || {});
+    assert_consumer_ran(&events, "Macintosh", "macos", &push, &widget);
 }
 
 #[test]
 fn consumer_runs_in_the_ios_simulator() {
     let push = json!({ "token_hex": true, "received": { "route": "/details" } });
     let events = run_consumer(&["--ios"], push_to_consumer);
-    assert_consumer_ran(&events, "iPhone", "ios", &push);
+    assert_consumer_ran(&events, "iPhone", "ios", &push, &json!({ "ok": null }));
+    let widgets = registered_widgets();
+    assert!(widgets.contains(WIDGET_ID), "{widgets}");
 }

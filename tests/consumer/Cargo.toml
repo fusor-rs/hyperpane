@@ -23,6 +23,7 @@ capabilities = ["push"]
 url-schemes = ["consumer"]
 icon = "icon.png"
 launch-background = "#DF5036"
+widget = { name = "Consumer" }
 
 [dependencies]
 fusor-core = { path = "../../../rust-front/crates/fusor-core", features = ["dom"] }

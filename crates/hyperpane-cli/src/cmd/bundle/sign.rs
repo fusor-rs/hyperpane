@@ -39,9 +39,15 @@ pub(super) fn sign(bundle: &Path, signing: &Signing, entitlements: &Path) -> Res
             )
         })?;
     }
+    codesign(bundle, &signing.identity, entitlements)
+}
+
+/// Signs `bundle` with `identity` and the `entitlements` plist in its
+/// signature. A bundle is signed after the bundles it contains.
+pub(super) fn codesign(bundle: &Path, identity: &str, entitlements: &Path) -> Result<(), Error> {
     tool::capture(
         Command::new("codesign")
-            .args(["--force", "--sign", &signing.identity, "--entitlements"])
+            .args(["--force", "--sign", identity, "--entitlements"])
             .arg(entitlements)
             .arg(bundle),
         ErrorKind::Toolchain,

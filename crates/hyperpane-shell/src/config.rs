@@ -20,7 +20,8 @@ pub struct RunConfig {
     pub name: String,
     /// JavaScript sources injected into every page before the page's own scripts.
     pub scripts: Vec<String>,
-    /// What the app declared in `ios.capabilities`; nothing on macOS.
+    /// What the app declared in `ios.capabilities` and `ios.widget`; nothing
+    /// on macOS.
     pub capabilities: Vec<Capability>,
 }
 
@@ -35,23 +36,39 @@ pub enum Source {
     Url(String),
 }
 
+/// The key of the widget's document in the App Group's defaults: a JSON
+/// object with `title` and `body`, which the widget shows.
+pub const WIDGET_DOCUMENT_KEY: &str = "hyperpane.widget";
+
 /// A native capability an application declares in
-/// `[package.metadata.hyperpane.ios] capabilities`.
+/// `[package.metadata.hyperpane.ios]`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Capability {
     /// Notifications from APNs and from the app itself, and the app's badge.
     Push,
+    /// A WidgetKit widget that shows what the page writes.
+    Widget,
 }
 
 impl Capability {
-    pub const ALL: [Self; 1] = [Self::Push];
+    pub const ALL: [Self; 2] = [Self::Push, Self::Widget];
 
-    /// The name in `ios.capabilities`, which also begins the names of its
-    /// bridge calls, such as `push.register`.
+    /// The name that begins the names of its bridge calls, such as
+    /// `push.register`, and, for those declared by name, the name in
+    /// `ios.capabilities`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Push => "push",
+            Self::Widget => "widget",
+        }
+    }
+
+    /// How `[package.metadata.hyperpane.ios]` declares it.
+    pub fn declaration(self) -> &'static str {
+        match self {
+            Self::Push => r#"capabilities = ["push"]"#,
+            Self::Widget => r#"widget = { name = "…" }"#,
         }
     }
 
@@ -66,6 +83,11 @@ impl Capability {
         let (prefix, _) = call.split_once('.')?;
         Self::named(prefix)
     }
+}
+
+/// The App Group an app shares with its widget.
+pub fn app_group(bundle_id: &str) -> String {
+    format!("group.{bundle_id}")
 }
 
 /// Reads a script to inject, for [`RunConfig::scripts`].

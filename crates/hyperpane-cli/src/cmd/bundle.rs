@@ -2,6 +2,7 @@ mod assets;
 mod ipa;
 mod link;
 mod sign;
+mod widget;
 
 use super::{App, AppOptions};
 use crate::{
@@ -11,7 +12,8 @@ use crate::{
 };
 use clap::Args;
 use hyperpane_shell::{
-    BUNDLE_CONFIG, Capability, Error, ErrorKind, Publication, RunConfig, Source, read_script,
+    BUNDLE_CONFIG, Capability, Error, ErrorKind, Publication, RunConfig, Source, app_group,
+    read_script,
 };
 use sign::Signing;
 use std::{
@@ -143,6 +145,7 @@ pub(super) fn ios(
     let library = host::library(app.host_binary.as_deref(), target)?;
     let info = info_plist(app, platform, &Sdk::installed(platform)?);
     let bundle = out.join(format!("{}.app", app.name));
+    let scratch = scratch()?;
     let assembling = report::step(&format!("Assembling {}.app", app.name));
     remove_previous(&bundle, || Ok(bundle.join(BUNDLE_CONFIG).is_file()))?;
     write_bundle(&bundle, &info, &config, dist).map_err(|error| {
@@ -153,11 +156,23 @@ pub(super) fn ios(
         )
     })?;
     assets::compile(&bundle, &app.ios, platform.sdk())?;
+    widget::build(&bundle, app, platform, scratch.path())?;
     assembling.done(&format!("Assembled {}.app", app.name));
     let linking = report::step(&format!("Linking {HOST_BINARY} for {target}"));
-    let scratch = scratch()?;
-    let entitlements = write_entitlements(scratch.path(), app)?;
-    link::link(&library, platform, &entitlements, &bundle.join(HOST_BINARY))?;
+    let entitlements = write_scratch(
+        scratch.path(),
+        ENTITLEMENTS_FILE,
+        &entitlements(&app.bundle_id, &app.ios.declared_capabilities()),
+    )?;
+    let mut swiftc = link::swiftc(platform);
+    swiftc.arg(&library.archive).args(&library.link_flags);
+    widget::link_reload(&mut swiftc, app, scratch.path())?;
+    link::link(
+        &mut swiftc,
+        platform,
+        &entitlements,
+        &bundle.join(HOST_BINARY),
+    )?;
     linking.done(&format!("Linked {HOST_BINARY}"));
     if let IosPlatform::Device(signing) = platform {
         let signing_step = report::step(&format!("Signing {}.app", app.name));
@@ -177,7 +192,7 @@ fn run_config(app: &App) -> Result<RunConfig, Error> {
             .iter()
             .map(|path| read_script(path))
             .collect::<Result<_, _>>()?,
-        capabilities: app.ios.capabilities.clone(),
+        capabilities: app.ios.declared_capabilities(),
     })
 }
 
@@ -287,11 +302,11 @@ fn scratch() -> Result<TempDir, Error> {
     })
 }
 
-/// Writes the app's entitlements into `directory`, where the link and
-/// codesign read them.
-fn write_entitlements(directory: &Path, app: &App) -> Result<PathBuf, Error> {
-    let path = directory.join(ENTITLEMENTS_FILE);
-    fs::write(&path, entitlements(&app.bundle_id, &app.ios.capabilities)).map_err(|error| {
+/// Writes `contents` to `file` in the scratch `directory`, where a tool
+/// reads it.
+fn write_scratch(directory: &Path, file: &str, contents: &str) -> Result<PathBuf, Error> {
+    let path = directory.join(file);
+    fs::write(&path, contents).map_err(|error| {
         Error::new(
             ErrorKind::Bundle,
             format!("cannot write {}: {error}", path.display()),
@@ -391,10 +406,15 @@ fn info_plist(app: &App, platform: &IosPlatform, sdk: &Sdk) -> String {
         ("{{launch_screen}}", &launch_screen),
         ("{{declared}}", &declared),
     ];
+    fill(INFO_PLIST, &values)
+}
+
+/// `template` with each placeholder replaced by its value.
+fn fill(template: &str, values: &[(&str, &str)]) -> String {
     values
         .iter()
-        .fold(INFO_PLIST.to_owned(), |plist, (placeholder, value)| {
-            plist.replace(placeholder, value)
+        .fold(template.to_owned(), |filled, (placeholder, value)| {
+            filled.replace(placeholder, value)
         })
 }
 
@@ -418,8 +438,22 @@ fn entitlements(bundle_id: &str, capabilities: &[Capability]) -> String {
             "aps-environment",
             PlistValue::String(APS_ENVIRONMENT.into()),
         ),
+        Capability::Widget => app_group_entitlement(bundle_id),
     }));
-    ENTITLEMENTS_PLIST.replace("{{entitlements}}", &plist_entries(&entries, 1))
+    entitlements_plist(&entries)
+}
+
+/// The App Group that the app `bundle_id` shares with its widget.
+fn app_group_entitlement(bundle_id: &str) -> (&'static str, PlistValue) {
+    let group = PlistValue::String(app_group(bundle_id));
+    (
+        "com.apple.security.application-groups",
+        PlistValue::Array(vec![group]),
+    )
+}
+
+fn entitlements_plist(entries: &[(&str, PlistValue)]) -> String {
+    ENTITLEMENTS_PLIST.replace("{{entitlements}}", &plist_entries(entries, 1))
 }
 
 /// A value in the part of a plist that hyperpane generates.
@@ -510,12 +544,12 @@ fn copy_directory(from: &Path, to: &Path) -> io::Result<()> {
 mod tests {
     use super::{
         App, IosPlatform, Sdk, Signing, declared_keys, entitlements, info_plist, plist_entries,
-        run_config,
+        run_config, widget,
     };
-    use crate::project::{Declaration, declaration};
+    use crate::project::{Declaration, IosDeclaration, Widget, declaration};
     use hyperpane_shell::{Capability, Error, ErrorKind};
     use serde_json::{Value, json};
-    use std::path::Path;
+    use std::{fs, path::Path, process::Command};
 
     /// The `Info.plist` entries and the `hyperpane.json` capabilities.
     fn bundle_keys(declared: Declaration) -> (String, Value) {
@@ -565,18 +599,25 @@ mod tests {
             "correct it as docs/ios.md describes under \"Declaring the app\"",
         );
         let contacts = json!({ "ios": { "usage": { "contacts": "Finds your friends." } } });
-        let unknown_capability = Error::new(
-            ErrorKind::Configuration,
-            "[package.metadata.hyperpane] in /orders/Cargo.toml declares the unknown \
-                capability \"camera\"",
-            "declare only these in ios.capabilities: push",
-        );
+        let unknown_capability = |name: &str| {
+            Error::new(
+                ErrorKind::Configuration,
+                format!(
+                    "[package.metadata.hyperpane] in /orders/Cargo.toml declares the unknown \
+                        capability \"{name}\""
+                ),
+                "declare each capability in [package.metadata.hyperpane.ios] as one of: \
+                    capabilities = [\"push\"], widget = { name = \"…\" }",
+            )
+        };
         let camera = json!({ "ios": { "capabilities": ["camera"] } });
+        let listed_widget = json!({ "ios": { "capabilities": ["widget"] } });
         for (metadata, expected) in [
             (None, Ok(("", json!([])))),
             (Some(orders), Ok((orders_keys, json!(["push"])))),
             (Some(contacts), Err(unknown_usage)),
-            (Some(camera), Err(unknown_capability)),
+            (Some(camera), Err(unknown_capability("camera"))),
+            (Some(listed_widget), Err(unknown_capability("widget"))),
         ] {
             let bundle = declaration(Path::new("/orders/Cargo.toml"), metadata).map(bundle_keys);
             let expected = expected.map(|(keys, capabilities)| (keys.to_owned(), capabilities));
@@ -651,6 +692,103 @@ mod tests {
                 .filter(|line| line.contains("<key>DT") || line.contains("SupportedPlatforms"))
                 .collect();
             assert_eq!(keys, expected);
+        }
+    }
+
+    /// The files under `dir`, relative to it.
+    fn files_under(dir: &Path) -> Vec<String> {
+        let mut files = Vec::new();
+        let mut pending = vec![dir.to_path_buf()];
+        while let Some(directory) = pending.pop() {
+            for entry in fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else {
+                    files.push(path.strip_prefix(dir).unwrap().display().to_string());
+                }
+            }
+        }
+        files.sort();
+        files
+    }
+
+    /// The `__TEXT,__entitlements` section of `executable`, which the
+    /// simulator reads; empty when there is no executable.
+    fn linked_entitlements(executable: &Path, scratch: &Path) -> String {
+        if !executable.is_file() {
+            return String::new();
+        }
+        let section = scratch.join("section.plist");
+        let extract = Command::new("segedit")
+            .arg(executable)
+            .args(["-extract", "__TEXT", "__entitlements"])
+            .arg(&section)
+            .status()
+            .unwrap();
+        assert!(extract.success());
+        fs::read_to_string(section).unwrap()
+    }
+
+    #[test]
+    fn widget_bundle_layout() {
+        let group = concat!(
+            "  <key>com.apple.security.application-groups</key>\n",
+            "  <array>\n",
+            "    <string>group.com.example.orders</string>\n",
+            "  </array>\n",
+        );
+        let appex_keys = [
+            "<key>CFBundleIdentifier</key><string>com.example.orders.widget</string>",
+            "<key>CFBundleExecutable</key><string>HyperpaneWidget</string>",
+            "<key>CFBundleDisplayName</key><string>Open orders</string>",
+            "<key>CFBundlePackageType</key><string>XPC!</string>",
+            "<key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string>",
+        ];
+        let appex_files = [
+            "PlugIns/OrdersWidget.appex/HyperpaneWidget",
+            "PlugIns/OrdersWidget.appex/Info.plist",
+        ];
+        for (widget, files, keys, entitled) in [
+            (None, &[][..], &[][..], [false, false]),
+            (
+                Some("Open orders"),
+                &appex_files[..],
+                &appex_keys[..],
+                [true, true],
+            ),
+        ] {
+            let app = App {
+                name: "Orders".into(),
+                bundle_id: "com.example.orders".into(),
+                scripts: Vec::new(),
+                host_binary: None,
+                ios: IosDeclaration {
+                    widget: widget.map(|name| Widget { name: name.into() }),
+                    ..IosDeclaration::default()
+                },
+            };
+            let bundle = tempfile::tempdir().unwrap();
+            let scratch = tempfile::tempdir().unwrap();
+            widget::build(bundle.path(), &app, &IosPlatform::Simulator, scratch.path()).unwrap();
+            assert_eq!(files_under(bundle.path()), files, "{widget:?}");
+            let appex = bundle.path().join("PlugIns/OrdersWidget.appex");
+            let info = appex.join("Info.plist");
+            let info = if info.is_file() {
+                fs::read_to_string(info).unwrap()
+            } else {
+                String::new()
+            };
+            let present: Vec<_> = appex_keys
+                .into_iter()
+                .filter(|key| info.lines().any(|line| line.trim() == *key))
+                .collect();
+            assert_eq!(present, keys, "{widget:?}");
+            let app_entitlements = entitlements(&app.bundle_id, &app.ios.declared_capabilities());
+            let appex_entitlements =
+                linked_entitlements(&appex.join("HyperpaneWidget"), scratch.path());
+            let carried = [app_entitlements, appex_entitlements].map(|plist| plist.contains(group));
+            assert_eq!(carried, entitled, "{widget:?}");
         }
     }
 }
