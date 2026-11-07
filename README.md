@@ -103,7 +103,7 @@ hyperpane upgrade
 ## How it works
 
 - **Your app stays a fusor app.** hyperpane reads what `fusor build` publishes and adds nothing to it. The Rust compiles to WebAssembly exactly as for the web, so an app that runs in a browser runs in hyperpane.
-- **One host, both platforms.** `hyperpane-host` opens a window and a WKWebView through the tao and wry crates: a window on macOS, the root view of an iOS app. The same binary runs on both.
+- **One host, both platforms.** `hyperpane-host` shows the app in a WKWebView through the wry crate, from the same code on both platforms: in a window that tao opens on macOS, and on iOS as the root view of an app whose lifecycle the host owns with its own app and scene delegates.
 - **Exact files, no server.** The host serves the app from a `hyperpane://localhost` scheme that only its own web view can reach: exact paths, the app's declared history fallback routes, and 404 for everything else.
 - **Shared memory when the app needs it.** fusor's threaded worker pools need `SharedArrayBuffer`, which WebKit exposes only on an `http://` origin with the cross-origin isolation headers. For those apps the host serves from a small server on the device's own `127.0.0.1` instead.
 - **Feels like an app.** No link previews, tap highlights or long-press callouts; links to other sites open in the system browser; if iOS ends the page's process in the background, the host reloads the current route.

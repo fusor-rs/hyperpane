@@ -19,12 +19,19 @@ doc = false
 http.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tao.workspace = true
 webbrowser.workspace = true
 wry.workspace = true
 
 [target.'cfg(not(target_os = "ios"))'.dependencies]
 clap.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tao.workspace = true
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2.workspace = true
+objc2-foundation.workspace = true
+objc2-ui-kit.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -13,7 +13,9 @@ it does; don't invent scope, features or options beyond the task.
 - `crates/hyperpane-shell`: the host. A library (publication checks, asset
   source, loopback listener, bridge, window and web view) and the
   `hyperpane-host` binary, which runs in a window on macOS and as the
-  executable of an iOS app.
+  executable of an iOS app. `src/macos.rs` runs the macOS window with tao;
+  `src/apple/` holds every Objective-C call, with the iOS app and scene
+  delegates in `src/apple/ios/`.
 - `crates/hyperpane-cli`: the `hyperpane` binary (`run`, `bundle`, `doctor`,
   `upgrade`).
   It builds the application with fusor and the host with Cargo, assembles iOS
@@ -38,10 +40,23 @@ it does; don't invent scope, features or options beyond the task.
 Constraints that hold everywhere:
 
 - Rust 1.85 (edition 2024) is the minimum; don't use newer language or library
-  features. Unsafe code is forbidden: tao and wry own the Objective-C calls.
-- One host for both platforms. Platform differences live behind
-  `cfg(target_os)` in the smallest region that needs them: today, where the run
-  configuration comes from.
+  features.
+- Unsafe code and objc2's class and message macros live only in
+  `crates/hyperpane-shell/src/apple/`. Each unsafe block does one operation
+  and carries a `// SAFETY:` comment stating the invariant. The module
+  exposes safe `pub(crate)` functions; no raw pointer or `Retained`
+  Objective-C object crosses its boundary except the view handle wry takes.
+  Where Apple's header nullability is wrong, call through `msg_send!`
+  returning `Option` and cite the header. Delegate methods never panic:
+  they report failures as host events. Swift appears only in app
+  extensions and in per-app shims for Swift-only frameworks, never in the
+  host's own lifecycle. Clippy fences the objc2 macros out of every crate
+  except the shell on iOS; inside the shell, `unsafe_code` and review keep
+  them in `src/apple/`.
+- One host crate for both platforms. The host core is shared; how the app
+  starts and owns its window is per platform: tao on macOS, objc2 in
+  `src/apple/ios/` on iOS. Platform differences live behind
+  `cfg(target_os)` in the smallest region that needs them.
 - hyperpane consumes what `fusor build` publishes and adds nothing to fusor.
   fusor crates are not dependencies of the shell or the CLI; the consumer takes
   them from the sibling fusor checkout (see `CONTRIBUTING.md`).
@@ -160,11 +175,11 @@ remove them before you finish.
 ### Comments: default zero
 
 A comment is allowed only when deleting it would let a competent reader make a
-wrong change: an invariant or ordering requirement (the window is created on
-`StartCause::Init`); a constraint not visible in the code, with a link (a wry
-limitation, a fusor issue); why an obvious alternative was not used. No
-narration, banners, commented-out code, doc comments that repeat a signature,
-process comments ("now", "updated", "fixed") or `TODO`s.
+wrong change: an invariant or ordering requirement (UIKit keeps no strong
+reference to a scene's window); a constraint not visible in the code, with a
+link (a wry limitation, a fusor issue); why an obvious alternative was not
+used. No narration, banners, commented-out code, doc comments that repeat a
+signature, process comments ("now", "updated", "fixed") or `TODO`s.
 
 Docs describe current behavior plainly. No work logs, changelog tense or hedged
 non-claims.
@@ -208,6 +223,15 @@ together. Clippy denies, among others, `unwrap_used`, `allow_attributes`,
 `min_ident_chars`, `wildcard_imports`, `needless_pass_by_value` and
 `redundant_clone`. `just lint` also runs Clippy for the iOS Simulator target, so
 code behind `cfg(target_os = "ios")` is checked.
+
+Unsafe code is denied (`unsafe_code`, `unsafe_op_in_unsafe_fn`), and Clippy
+denies `undocumented_unsafe_blocks`, `multiple_unsafe_ops_per_block`,
+`unnecessary_safety_comment`, `unnecessary_safety_doc` and
+`disallowed_macros`, which `clippy.toml` sets to objc2's `define_class!`,
+`msg_send!`, `extern_class!`, `extern_methods!` and `extern_protocol!`.
+`src/apple/mod.rs` expects `unsafe_code` for its module tree. Clippy's
+`disallowed_macros` ignores lint levels below the crate root, so the shell's
+`lib.rs` expects it for the whole crate on iOS.
 
 ## Checks
 

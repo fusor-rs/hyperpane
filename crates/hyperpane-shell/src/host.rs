@@ -5,12 +5,10 @@ use crate::{
     loopback,
     publication::{Origin, Publication},
 };
-use tao::{
-    event::{Event, StartCause, WindowEvent},
-    event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget},
-    window::{Window, WindowBuilder},
+use wry::{
+    NewWindowResponse, PageLoadEvent, WebView, WebViewBuilder, WebViewBuilderExtDarwin,
+    raw_window_handle::HasWindowHandle,
 };
-use wry::{NewWindowResponse, PageLoadEvent, WebView, WebViewBuilder, WebViewBuilderExtDarwin};
 
 const SCHEME: &str = "hyperpane";
 const SCHEME_ORIGIN: &str = "hyperpane://localhost";
@@ -21,10 +19,6 @@ const FEEL_SCRIPT: &str = include_str!("feel.js");
 /// navigation policy then keeps or sends to the system browser. wry 0.57
 /// handles new-window requests on macOS only, so on iOS they do nothing.
 const LINKS_SCRIPT: &str = include_str!("links.js");
-
-enum Command {
-    Reload,
-}
 
 /// Where the web view loads pages from.
 enum Served {
@@ -77,98 +71,58 @@ impl Served {
     }
 }
 
-/// The application's state between event loop callbacks.
+/// What the host shows, opened before the platform's application starts.
 pub(crate) struct Host {
-    pending: Option<(Served, RunConfig)>,
-    view: Option<(Window, WebView)>,
+    served: Served,
+    pub(crate) config: RunConfig,
 }
 
 impl Host {
     pub(crate) fn new(config: RunConfig) -> Result<Self, Error> {
         Ok(Self {
-            pending: Some((Served::open(&config.source)?, config)),
-            view: None,
+            served: Served::open(&config.source)?,
+            config,
         })
     }
 
-    /// The window and web view are created on `StartCause::Init`: on iOS,
-    /// UIKit has no application object until the event loop has started.
-    pub(crate) fn run(mut self) -> ! {
-        let event_loop = EventLoopBuilder::with_user_event().build();
-        let proxy = event_loop.create_proxy();
-        event_loop.run(move |event, target, control_flow| {
-            *control_flow = ControlFlow::Wait;
-            match event {
-                Event::NewEvents(StartCause::Init) => {
-                    if let Err(error) = self.open(target, proxy.clone()) {
-                        bridge::emit(&HostEvent::Error(error));
-                        *control_flow = ControlFlow::ExitWithCode(1);
-                    }
-                }
-                Event::UserEvent(Command::Reload) => self.reload(),
-                Event::WindowEvent {
-                    event: WindowEvent::CloseRequested,
-                    ..
-                } => *control_flow = ControlFlow::Exit,
-                _ => {}
-            }
-        })
-    }
-
-    fn open(
-        &mut self,
-        target: &EventLoopWindowTarget<Command>,
-        proxy: EventLoopProxy<Command>,
-    ) -> Result<(), Error> {
-        let Some((served, config)) = self.pending.take() else {
-            return Ok(());
-        };
-        let window = WindowBuilder::new()
-            .with_title(&config.name)
-            .build(target)
-            .map_err(|error| {
-                Error::new(
-                    ErrorKind::WebView,
-                    format!("cannot open a window: {error}"),
-                    "run the host from a logged-in desktop session",
-                )
-            })?;
-        let webview = web_view(served, config, proxy)
-            .build(&window)
+    /// Builds the web view into `window`. `on_terminate` runs after WebKit
+    /// terminated the page's process.
+    pub(crate) fn web_view(
+        self,
+        window: &impl HasWindowHandle,
+        on_terminate: impl Fn() + 'static,
+    ) -> Result<WebView, Error> {
+        builder(self.served, self.config, on_terminate)
+            .build(window)
             .map_err(|error| {
                 Error::new(
                     ErrorKind::WebView,
                     format!("cannot create the web view: {error}"),
                     "check that WebKit is available to this process",
                 )
-            })?;
-        self.view = Some((window, webview));
-        Ok(())
+            })
     }
+}
 
-    /// Reloads after WebKit terminated the page's process, which iOS does to
-    /// background apps; the history fallback brings back the current route.
-    fn reload(&self) {
-        let Some((_, webview)) = &self.view else {
-            return;
-        };
-        if let Err(error) = webview.reload() {
-            bridge::emit(&HostEvent::Error(Error::new(
-                ErrorKind::WebView,
-                format!("cannot reload the page: {error}"),
-                "restart the app",
-            )));
-        }
+/// Reloads after WebKit terminated the page's process, which iOS does to
+/// background apps; the history fallback brings back the current route.
+pub(crate) fn reload(webview: &WebView) {
+    if let Err(error) = webview.reload() {
+        bridge::emit(&HostEvent::Error(Error::new(
+            ErrorKind::WebView,
+            format!("cannot reload the page: {error}"),
+            "restart the app",
+        )));
     }
 }
 
 /// wry's iOS web view background is the system background color, which is
 /// what an empty `UILaunchScreen` shows, so there is no flash before the
 /// first paint. Setting a fixed color here would ignore dark mode.
-fn web_view(
+fn builder(
     served: Served,
     config: RunConfig,
-    proxy: EventLoopProxy<Command>,
+    on_terminate: impl Fn() + 'static,
 ) -> WebViewBuilder<'static> {
     let origin = served.origin().to_owned();
     let window_origin = origin.clone();
@@ -178,10 +132,7 @@ fn web_view(
         .with_initialization_script(FEEL_SCRIPT)
         .with_initialization_script(LINKS_SCRIPT)
         .with_allow_link_preview(false)
-        .with_on_web_content_process_terminate_handler(move || {
-            // Fails only after the event loop has exited, when nothing is left to reload.
-            let _ = proxy.send_event(Command::Reload);
-        })
+        .with_on_web_content_process_terminate_handler(on_terminate)
         .with_ipc_handler(|request| bridge::receive(request.body()))
         .with_on_page_load_handler(move |event, url| {
             if matches!(event, PageLoadEvent::Finished) {

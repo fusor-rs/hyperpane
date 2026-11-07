@@ -21,11 +21,16 @@ Release archives ship this executable, built that way, and the CLI uses it.
 A CLI built from a checkout builds it from that checkout; one installed from
 crates.io installs the `hyperpane-shell` crate of its own version with Cargo,
 once, into `~/.hyperpane/cache`. `--host-binary <path>` replaces all of these
-with an executable you built. tao's event
-loop calls `UIApplicationMain`, so the host is an ordinary Rust program with a
-`main` function on both platforms. UIKit has no application object until that
-loop runs, so the host creates its window and web view on the loop's first
-event, on macOS too.
+with an executable you built.
+
+The host is an ordinary Rust program with a `main` function on both
+platforms. On iOS it reads `hyperpane.json` and opens the publication, then
+calls `UIApplicationMain` with its own app delegate, which gives every scene
+the host's scene delegate. When the first window scene connects, the scene
+delegate creates a `UIWindow` with a stock `UIViewController` as its root,
+makes the window key and visible, and builds the web view into the
+controller's view. If that fails, the host prints an `error` event and exits
+with status 1.
 
 ## The bundle
 
@@ -69,6 +74,7 @@ are stored inline:
 | `CFBundleSupportedPlatforms`, `DTPlatformName` | `iPhoneSimulator`, `iphonesimulator` | A simulator build. |
 | `DTSDKName` | `iphonesimulator` and the SDK version from `xcrun --sdk iphonesimulator --show-sdk-version` | The SDK the bundle was assembled with. |
 | `UILaunchScreen` | an empty dictionary | Without a launch screen iOS runs the app in a 320 by 480 point compatibility window. An empty one shows the system background and gives the app the whole screen. |
+| `UIApplicationSceneManifest` | `UIApplicationSupportsMultipleScenes` false | Opts the app into the scene lifecycle, whose scene delegate creates the host's window; one scene at a time. |
 
 ## The simulator
 

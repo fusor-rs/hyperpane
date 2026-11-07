@@ -5,3 +5,10 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 excessive-nesting-threshold = 5
 max-fn-params-bools = 1
+disallowed-macros = [
+  { path = "objc2::define_class", reason = "Objective-C classes live in crates/hyperpane-shell/src/apple/" },
+  { path = "objc2::msg_send", reason = "raw message sends live in crates/hyperpane-shell/src/apple/" },
+  { path = "objc2::extern_class", reason = "bindings live in crates/hyperpane-shell/src/apple/" },
+  { path = "objc2::extern_methods", reason = "bindings live in crates/hyperpane-shell/src/apple/" },
+  { path = "objc2::extern_protocol", reason = "bindings live in crates/hyperpane-shell/src/apple/" },
+]
