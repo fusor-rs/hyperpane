@@ -1,5 +1,5 @@
-use crate::tool;
 use hyperpane_core::{Error, ErrorKind};
+use hyperpane_utils::{tool, version::Version};
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
@@ -27,7 +27,7 @@ struct Device {
 }
 
 /// One iOS Simulator device, identified by its UDID.
-pub(crate) struct Simulator {
+pub struct Simulator {
     udid: String,
     name: String,
     /// `iOS 27.1`
@@ -38,7 +38,7 @@ impl Simulator {
     /// The device named or identified by `requested`; otherwise the newest
     /// iPhone 18 Pro Max, a booted iPhone, or the first iPhone of the newest
     /// iOS runtime, in that order.
-    pub(crate) fn select(requested: Option<&str>) -> Result<Self, Error> {
+    pub fn select(requested: Option<&str>) -> Result<Self, Error> {
         let listing = capture(&mut simctl(&["list", "devices", "available", "--json"]))?;
         let list: DeviceList = serde_json::from_str(&listing).map_err(|error| {
             Error::new(
@@ -47,7 +47,7 @@ impl Simulator {
                 SIMCTL_REMEDY,
             )
         })?;
-        let mut runtimes: Vec<(Vec<u32>, Vec<Device>)> = list
+        let mut runtimes: Vec<(Version, Vec<Device>)> = list
             .devices
             .into_iter()
             .filter_map(|(runtime, devices)| Some((ios_version(&runtime)?, devices)))
@@ -56,7 +56,7 @@ impl Simulator {
         let mut devices: Vec<(String, Device)> = runtimes
             .into_iter()
             .flat_map(|(version, devices)| {
-                let system = format!("iOS {}", dotted(&version));
+                let system = format!("iOS {version}");
                 devices
                     .into_iter()
                     .map(move |device| (system.clone(), device))
@@ -96,21 +96,21 @@ impl Simulator {
         })
     }
 
-    pub(crate) fn udid(&self) -> &str {
+    pub fn udid(&self) -> &str {
         &self.udid
     }
 
     /// Boots the device if it is not running and waits until it is ready.
-    pub(crate) fn boot(&self) -> Result<(), Error> {
+    pub fn boot(&self) -> Result<(), Error> {
         capture(self.simctl(&["bootstatus"]).arg("-b")).map(drop)
     }
 
-    pub(crate) fn install(&self, bundle: &Path) -> Result<(), Error> {
+    pub fn install(&self, bundle: &Path) -> Result<(), Error> {
         capture(self.simctl(&["install"]).arg(bundle)).map(drop)
     }
 
     /// Starts the app with its standard output piped to the returned process.
-    pub(crate) fn launch(&self, bundle_id: &str) -> Result<Child, Error> {
+    pub fn launch(&self, bundle_id: &str) -> Result<Child, Error> {
         let mut launch = self.simctl(&["launch", "--console", "--terminate-running-process"]);
         launch.arg(bundle_id).stdout(Stdio::piped());
         launch.spawn().map_err(|error| {
@@ -122,7 +122,7 @@ impl Simulator {
         })
     }
 
-    pub(crate) fn terminate(&self, bundle_id: &str) -> Result<(), Error> {
+    pub fn terminate(&self, bundle_id: &str) -> Result<(), Error> {
         capture(self.simctl(&["terminate"]).arg(bundle_id)).map(drop)
     }
 
@@ -151,17 +151,12 @@ impl fmt::Display for Simulator {
     }
 }
 
-fn dotted(version: &[u32]) -> String {
-    let parts: Vec<_> = version.iter().map(u32::to_string).collect();
-    parts.join(".")
-}
-
 /// `com.apple.CoreSimulator.SimRuntime.iOS-27-1` is iOS 27.1; any other
 /// runtime, such as watchOS, is `None`.
-fn ios_version(runtime: &str) -> Option<Vec<u32>> {
+fn ios_version(runtime: &str) -> Option<Version> {
     runtime
         .strip_prefix(IOS_RUNTIME_PREFIX)?
-        .split('-')
-        .map(|part| part.parse().ok())
-        .collect()
+        .replace('-', ".")
+        .parse()
+        .ok()
 }

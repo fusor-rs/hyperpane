@@ -1,5 +1,11 @@
 [workspace]
-members = ["crates/hyperpane-core", "crates/hyperpane-apple", "crates/hyperpane-cli"]
+members = [
+  "crates/hyperpane-core",
+  "crates/hyperpane-apple",
+  "crates/hyperpane-utils",
+  "crates/hyperpane-xcode",
+  "crates/hyperpane-cli",
+]
 exclude = ["tests/consumer"]
 resolver = "3"
 
@@ -42,6 +48,8 @@ disallowed_macros = "deny"
 
 [workspace.dependencies]
 hyperpane-core = { path = "crates/hyperpane-core", version = "=0.1.0" }
+hyperpane-utils = { path = "crates/hyperpane-utils", version = "=0.1.0" }
+hyperpane-xcode = { path = "crates/hyperpane-xcode", version = "=0.1.0" }
 block2 = { version = "=0.6.2", default-features = false, features = ["std"] }
 clap = { version = "=4.5.53", features = ["derive"] }
 dispatch2 = { version = "=0.3.1", default-features = false, features = ["std"] }

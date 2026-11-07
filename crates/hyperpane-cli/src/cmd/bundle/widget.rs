@@ -1,9 +1,9 @@
 use super::{
-    APP_VERSION, App, BUILD_NUMBER, INFO_PLIST_FILE, IosPlatform, OUT_REMEDY,
-    app_group_entitlement, entitlements_plist, escape_xml, fill, link, sign, write_scratch,
+    APP_VERSION, App, BUILD_NUMBER, INFO_PLIST_FILE, OUT_REMEDY, app_group_entitlement,
+    entitlements_plist, escape_xml, fill, link, sign, write_scratch,
 };
-use crate::{host::MINIMUM_IOS, project::Widget};
 use hyperpane_core::{Error, ErrorKind, WIDGET_DOCUMENT_KEY, app_group};
+use hyperpane_xcode::{MINIMUM_IOS, Platform, Widget};
 use std::{fs, path::Path, process::Command};
 
 const WIDGET_SOURCE: &str = include_str!("widget/Widget.swift");
@@ -27,7 +27,7 @@ const EXTENSION_ENTRY: [&str; 4] = ["-Xlinker", "-e", "-Xlinker", "_NSExtensionM
 pub(super) fn build(
     bundle: &Path,
     app: &App,
-    platform: &IosPlatform,
+    platform: &Platform,
     scratch: &Path,
 ) -> Result<(), Error> {
     let Some(widget) = &app.ios.widget else {
@@ -62,7 +62,7 @@ pub(super) fn build(
         &entitlements,
         &appex.join(EXECUTABLE),
     )?;
-    if let IosPlatform::Device(signing) = platform {
+    if let Platform::Device(signing) = platform {
         sign::codesign(&appex, &signing.identity, &entitlements)?;
     }
     Ok(())

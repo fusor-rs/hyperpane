@@ -6,16 +6,17 @@ mod widget;
 
 use super::{App, AppOptions};
 use crate::{
-    host::{self, HOST_BINARY, IOS_DEVICE_TARGET, IOS_SIMULATOR_TARGET, MINIMUM_IOS},
-    project::{IosDeclaration, Project},
-    report, tool,
+    host::{self, HOST_BINARY},
+    project::Project,
+    report,
 };
 use clap::Args;
 use hyperpane_core::{
     BUNDLE_CONFIG, Capability, Error, ErrorKind, Publication, RunConfig, Source, app_group,
     read_script,
 };
-use sign::Signing;
+use hyperpane_utils::{tool, version::Version};
+use hyperpane_xcode::{AD_HOC, IosDeclaration, MINIMUM_IOS, Platform, Signing};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -35,7 +36,6 @@ const PRIVACY_MANIFEST_FILE: &str = "PrivacyInfo.xcprivacy";
 /// a reason for: file timestamps and the system boot time.
 const PRIVACY_MANIFEST: &str = include_str!("bundle/PrivacyInfo.xcprivacy");
 const ENTITLEMENTS_FILE: &str = "entitlements.plist";
-pub(super) const DEVICE_SDK: &str = "iphoneos";
 const SDK_REMEDY: &str = "install Xcode with the iOS platform; `hyperpane doctor` checks the setup";
 const OUT_REMEDY: &str = "check that the output directory is writable and has free space";
 const OCCUPIED_REMEDY: &str = "choose another --out directory or --name";
@@ -53,8 +53,13 @@ pub(crate) struct Bundle {
     /// Bundle for iPhone and iPad devices, signed with --identity
     #[arg(long)]
     device: bool,
-    #[command(flatten)]
-    signing: Signing,
+    /// The code-signing identity for --device, by name or SHA-1 hash; `-`
+    /// signs ad hoc, which no device installs
+    #[arg(long, requires = "device", default_value = AD_HOC)]
+    identity: String,
+    /// The provisioning profile to embed in a --device bundle
+    #[arg(long, requires = "device")]
+    profile: Option<PathBuf>,
     /// Also package the device bundle as <name>.ipa, for distribution
     #[arg(long, requires = "device")]
     ipa: bool,
@@ -68,11 +73,14 @@ pub(crate) struct Bundle {
 impl Bundle {
     pub(super) fn run(self) -> Result<(), Error> {
         let platform = if self.device {
-            IosPlatform::Device(self.signing)
+            Platform::Device(Signing {
+                identity: self.identity,
+                profile: self.profile,
+            })
         } else {
-            IosPlatform::Simulator
+            Platform::Simulator
         };
-        report::banner(&format!("{} bundle", platform.description()));
+        report::banner(&format!("{platform} bundle"));
         let (dist, declaration) = self.project.built()?;
         let app = self.app.declared(declaration);
         let bundle = ios(&dist, &app, &platform, &self.out)?;
@@ -87,46 +95,6 @@ impl Bundle {
     }
 }
 
-/// Where an iOS bundle runs.
-pub(super) enum IosPlatform {
-    Simulator,
-    /// iPhones and iPads, which run only signed apps.
-    Device(Signing),
-}
-
-impl IosPlatform {
-    fn description(&self) -> &'static str {
-        match self {
-            Self::Simulator => "iOS Simulator",
-            Self::Device(_) => "iOS device",
-        }
-    }
-
-    /// The SDK, whose name is also the platform's in `DTPlatformName` and for
-    /// actool.
-    fn sdk(&self) -> &'static str {
-        match self {
-            Self::Simulator => "iphonesimulator",
-            Self::Device(_) => DEVICE_SDK,
-        }
-    }
-
-    /// `CFBundleSupportedPlatforms`
-    fn supported_platform(&self) -> &'static str {
-        match self {
-            Self::Simulator => "iPhoneSimulator",
-            Self::Device(_) => "iPhoneOS",
-        }
-    }
-
-    fn rust_target(&self) -> &'static str {
-        match self {
-            Self::Simulator => IOS_SIMULATOR_TARGET,
-            Self::Device(_) => IOS_DEVICE_TARGET,
-        }
-    }
-}
-
 /// Assembles `<name>.app` in `out` from `dist`, the directory `fusor build`
 /// wrote, replacing an app that hyperpane assembled there before, links the
 /// host for `platform` into it and, for a device, signs it. Returns the
@@ -134,7 +102,7 @@ impl IosPlatform {
 pub(super) fn ios(
     dist: &Path,
     app: &App,
-    platform: &IosPlatform,
+    platform: &Platform,
     out: &Path,
 ) -> Result<PathBuf, Error> {
     Publication::open(dist)?;
@@ -174,7 +142,7 @@ pub(super) fn ios(
         &bundle.join(HOST_BINARY),
     )?;
     linking.done(&format!("Linked {HOST_BINARY}"));
-    if let IosPlatform::Device(signing) = platform {
+    if let Platform::Device(signing) = platform {
         let signing_step = report::step(&format!("Signing {}.app", app.name));
         sign::sign(&bundle, signing, &entitlements)?;
         signing_step.done(&format!("Signed {}.app", app.name));
@@ -327,7 +295,7 @@ struct Sdk {
 }
 
 impl Sdk {
-    fn installed(platform: &IosPlatform) -> Result<Self, Error> {
+    fn installed(platform: &Platform) -> Result<Self, Error> {
         let show = |option: &str| {
             tool::capture(
                 Command::new("xcrun").args(["--sdk", platform.sdk(), option]),
@@ -375,8 +343,8 @@ impl Sdk {
 /// Two digits of the major version, then one each of the minor and the patch:
 /// `27.1` is `2710`.
 fn xcode_number(version: &str) -> Option<String> {
-    let parts: Result<Vec<u32>, _> = version.trim().split('.').map(str::parse).collect();
-    match parts.as_deref() {
+    let version: Result<Version, _> = version.trim().parse();
+    match version.as_ref().map(Version::numbers) {
         Ok([major]) => Some(format!("{major:02}00")),
         Ok([major, minor]) => Some(format!("{major:02}{minor}0")),
         Ok([major, minor, patch]) => Some(format!("{major:02}{minor}{patch}")),
@@ -386,7 +354,7 @@ fn xcode_number(version: &str) -> Option<String> {
 
 const INFO_PLIST: &str = include_str!("bundle/Info.plist");
 
-fn info_plist(app: &App, platform: &IosPlatform, sdk: &Sdk) -> String {
+fn info_plist(app: &App, platform: &Platform, sdk: &Sdk) -> String {
     let name = escape_xml(&app.name);
     let launch_screen = plist_value(&launch_screen(&app.ios), 1);
     let declared = plist_entries(&declared_keys(&app.ios), 1);
@@ -543,11 +511,11 @@ fn copy_directory(from: &Path, to: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        App, IosPlatform, Sdk, Signing, declared_keys, entitlements, info_plist, plist_entries,
-        run_config, widget,
+        App, Sdk, declared_keys, entitlements, info_plist, plist_entries, run_config, widget,
     };
-    use crate::project::{Declaration, IosDeclaration, Widget, declaration};
+    use crate::project::{Declaration, declaration};
     use hyperpane_core::{Capability, Error, ErrorKind};
+    use hyperpane_xcode::{IosDeclaration, Platform, Signing, Widget};
     use serde_json::{Value, json};
     use std::{fs, path::Path, process::Command};
 
@@ -665,12 +633,12 @@ mod tests {
             host_binary: None,
             ios: Declaration::default().ios,
         };
-        let device = IosPlatform::Device(Signing {
+        let device = Platform::Device(Signing {
             identity: "-".into(),
             profile: None,
         });
         for (platform, name, supported) in [
-            (IosPlatform::Simulator, "iphonesimulator", "iPhoneSimulator"),
+            (Platform::Simulator, "iphonesimulator", "iPhoneSimulator"),
             (device, "iphoneos", "iPhoneOS"),
         ] {
             let expected = [
@@ -770,7 +738,7 @@ mod tests {
             };
             let bundle = tempfile::tempdir().unwrap();
             let scratch = tempfile::tempdir().unwrap();
-            widget::build(bundle.path(), &app, &IosPlatform::Simulator, scratch.path()).unwrap();
+            widget::build(bundle.path(), &app, &Platform::Simulator, scratch.path()).unwrap();
             assert_eq!(files_under(bundle.path()), files, "{widget:?}");
             let appex = bundle.path().join("PlugIns/OrdersWidget.appex");
             let info = appex.join("Info.plist");

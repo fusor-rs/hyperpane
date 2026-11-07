@@ -22,6 +22,8 @@ test = false
 
 [dependencies]
 hyperpane-core.workspace = true
+hyperpane-utils.workspace = true
+hyperpane-xcode.workspace = true
 clap.workspace = true
 semver.workspace = true
 serde.workspace = true

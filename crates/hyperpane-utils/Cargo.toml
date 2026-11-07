@@ -1,0 +1,17 @@
+[package]
+name = "hyperpane-utils"
+description = "Running tools and reading versions, shared by the hyperpane command and its Xcode tooling"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+keywords = ["fusor"]
+categories = ["development-tools"]
+
+[dependencies]
+hyperpane-core.workspace = true
+
+[lints]
+workspace = true

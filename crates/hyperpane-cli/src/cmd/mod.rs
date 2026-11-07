@@ -3,9 +3,10 @@ mod doctor;
 mod run;
 mod upgrade;
 
-use crate::project::{Declaration, IosDeclaration};
+use crate::project::Declaration;
 use clap::{Args, Parser, Subcommand};
 use hyperpane_core::{DEFAULT_NAME, Error};
+use hyperpane_xcode::IosDeclaration;
 use std::path::PathBuf;
 
 const DEFAULT_BUNDLE_ID: &str = "build.fusor.hyperpane";

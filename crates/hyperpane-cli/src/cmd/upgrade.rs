@@ -1,6 +1,7 @@
-use crate::{report, tool};
+use crate::report;
 use clap::Args;
 use hyperpane_core::{Error, ErrorKind};
+use hyperpane_utils::tool;
 use semver::Version;
 use serde::Deserialize;
 use std::{

@@ -1,10 +1,7 @@
 use super::{INFO_PLIST_FILE, SCRATCH_REMEDY, scratch};
-use crate::{
-    host::MINIMUM_IOS,
-    project::{Color, IosDeclaration},
-    tool,
-};
 use hyperpane_core::{Error, ErrorKind};
+use hyperpane_utils::tool;
+use hyperpane_xcode::{Color, IosDeclaration, MINIMUM_IOS};
 use serde_json::{Value, json};
 use std::{fs, path::Path, process::Command};
 

@@ -1,5 +1,7 @@
-use crate::{report, tool};
+use crate::report;
 use hyperpane_core::{Error, ErrorKind};
+use hyperpane_utils::tool;
+use hyperpane_xcode::MINIMUM_IOS;
 use serde::Deserialize;
 use std::{
     env, fs, io,
@@ -19,16 +21,11 @@ const WRAPPER_PACKAGE: &str = "hyperpane-host";
 const WRAPPER_SOURCE: &str = "use hyperpane_apple as _;\n";
 /// The line on which rustc prints what a static library must be linked with.
 const NATIVE_LIBRARIES: &str = "note: native-static-libs:";
-pub(crate) const IOS_SIMULATOR_TARGET: &str = "aarch64-apple-ios-sim";
-pub(crate) const IOS_DEVICE_TARGET: &str = "aarch64-apple-ios";
 pub(crate) const MAC_TARGET: &str = if cfg!(target_arch = "aarch64") {
     "aarch64-apple-darwin"
 } else {
     "x86_64-apple-darwin"
 };
-/// The oldest iOS a bundle declares; the host is compiled for the same release.
-/// fusor states no oldest WebKit: https://github.com/fusor-rs/fusor/issues/66
-pub(crate) const MINIMUM_IOS: &str = "17.0";
 /// A release archive, and `install.sh`, put `hosts/<target>/` beside `bin/`.
 const SHIPPED_HOSTS: &str = "../hosts";
 /// Where a CLI installed from crates.io keeps the hosts it installs, in the

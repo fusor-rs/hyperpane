@@ -1,6 +1,6 @@
-use super::IosPlatform;
-use crate::{host::MINIMUM_IOS, tool};
 use hyperpane_core::{Error, ErrorKind};
+use hyperpane_utils::tool;
+use hyperpane_xcode::{MINIMUM_IOS, Platform};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -15,10 +15,10 @@ const LINK_REMEDY: &str = "check swiftc and derq with `hyperpane doctor`; linkin
 
 /// `swiftc` for `platform`, which compiles Swift sources and links them with
 /// the libraries given in one step.
-pub(super) fn swiftc(platform: &IosPlatform) -> Command {
+pub(super) fn swiftc(platform: &Platform) -> Command {
     let target = match platform {
-        IosPlatform::Simulator => format!("arm64-apple-ios{MINIMUM_IOS}-simulator"),
-        IosPlatform::Device(_) => format!("arm64-apple-ios{MINIMUM_IOS}"),
+        Platform::Simulator => format!("arm64-apple-ios{MINIMUM_IOS}-simulator"),
+        Platform::Device(_) => format!("arm64-apple-ios{MINIMUM_IOS}"),
     };
     let mut swiftc = Command::new("xcrun");
     swiftc.args(["--sdk", platform.sdk(), "swiftc", "-target", &target]);
@@ -31,12 +31,12 @@ pub(super) fn swiftc(platform: &IosPlatform) -> Command {
 /// signature instead.
 pub(super) fn link(
     swiftc: &mut Command,
-    platform: &IosPlatform,
+    platform: &Platform,
     entitlements: &Path,
     executable: &Path,
 ) -> Result<(), Error> {
     swiftc.arg("-o").arg(executable);
-    let IosPlatform::Simulator = platform else {
+    let Platform::Simulator = platform else {
         return tool::capture(swiftc, ErrorKind::Toolchain, LINK_REMEDY).map(drop);
     };
     let files = [entitlements.to_path_buf(), der(entitlements)?];

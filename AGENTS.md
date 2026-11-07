@@ -22,18 +22,26 @@ it does; don't invent scope, features or options beyond the task.
   binary, which runs in a window on macOS. On iOS the library exports
   `main`; the CLI builds it as a static library and links it into each
   app with that app's entitlements.
-- `crates/hyperpane-cli`: the `hyperpane` binary (`run`, `bundle`, `doctor`,
-  `upgrade`).
-  It builds the application with fusor and the host with Cargo, assembles iOS
-  bundles, links the host library into them (`cmd/bundle/link.rs`) and drives
-  the simulator with `xcrun simctl`. Each command is one file in `src/cmd/`
-  holding its arguments, its `run` and its logic; a part
-  that grows large becomes a child module (`cmd/run/simulator.rs`), and a
-  command reuses another's logic from there (`run --ios` calls `bundle`).
-  `cmd/mod.rs` declares the commands and the options they share. Outside
-  `cmd/` are only what several commands use: building the application
-  (`project.rs`) and the host (`host.rs`), output (`report.rs`), running
-  tools (`tool.rs`), and small general-purpose functions (`utils/`).
+- `crates/hyperpane-xcode`: iOS apps and Xcode's tools, for the CLI:
+  the iOS platforms with their SDKs and Rust targets and the oldest iOS
+  (`platform.rs`), the `[package.metadata.hyperpane.ios]` declaration
+  (`declaration.rs`) and the simulator (`simulator.rs`). It prints
+  nothing; it returns results and errors.
+- `crates/hyperpane-utils`: small general-purpose functions that the
+  CLI and `hyperpane-xcode` both need: running external tools
+  (`tool.rs`) and dotted versions (`version.rs`).
+- `crates/hyperpane-cli`: the `hyperpane` binary (`run`, `bundle`,
+  `doctor`, `upgrade`).
+  It builds the application with fusor and the host with Cargo, assembles
+  iOS bundles and links the host library into them
+  (`cmd/bundle/link.rs`), and runs them in the simulator through
+  `hyperpane-xcode`. Each command is one file in `src/cmd/` holding its
+  arguments, its `run` and its logic; a part that grows large becomes a
+  child module (`cmd/bundle/link.rs`), and a command reuses another's
+  logic from there (`run --ios` calls `bundle`). `cmd/mod.rs` declares
+  the commands and the options they share. Outside `cmd/` are only what
+  several commands use: building the application (`project.rs`) and the
+  host (`host.rs`), and output (`report.rs`).
 - `tests/consumer`: a separate workspace holding a small fusor application.
   `crates/hyperpane-cli/tests/consumer.rs` runs it through the CLI on macOS and
   in the iOS Simulator.
@@ -140,7 +148,8 @@ remove them before you finish.
   function, loop or table.
 - One concept, one implementation. There is one asset responder for the custom
   scheme and the loopback listener, one error type with a remedy, one way to run
-  an external tool (`tool::capture`). Extend them; don't add a second path.
+  an external tool (`hyperpane_utils::tool::capture`). Extend them; don't add
+  a second path.
 - One source of truth per constant: file names in a bundle, the minimum iOS,
   pinned versions. Reference the constant in logic and in messages.
 - No speculative generality: no trait with one implementation (a test
@@ -149,9 +158,10 @@ remove them before you finish.
   seam, such as the platform behind `bridge::Capabilities`; a closed set
   of variants is an enum matched exhaustively, not a trait.
 - No trivial wrappers, and no `helpers`, `common` or `misc` modules or
-  `Manager`, `Helper`, `Util`, `Data`, `Info`, `Impl` or `Wrapper` type names.
-  Small general-purpose functions that a command needs but that belong to no
-  command go in the CLI's `src/utils/` module.
+  `Manager`, `Helper`, `Util`, `Data`, `Info`, `Impl` or `Wrapper` type
+  names. Small general-purpose functions that two crates need and no
+  domain owns go in `hyperpane-utils`, one module per concept; a
+  function only one crate uses stays in that crate.
 
 ### Readability
 
@@ -188,8 +198,8 @@ remove them before you finish.
   exact command where one exists.
 - The host's standard output is its contract: one JSON line per event in
   `docs/consumption.md`, written only by `hyperpane_core::emit`. Nothing else
-  goes to the host's standard output, and the CLI prints only through
-  `report.rs`.
+  goes to the host's standard output, `hyperpane-xcode` and `hyperpane-utils`
+  print nothing, and the CLI prints only through `report.rs`.
 
 ### Comments: default zero
 

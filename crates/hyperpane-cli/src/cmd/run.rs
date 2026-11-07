@@ -1,9 +1,4 @@
-mod simulator;
-
-use super::{
-    App, AppOptions,
-    bundle::{self, IosPlatform},
-};
+use super::{App, AppOptions, bundle};
 use crate::{
     host,
     project::{Declaration, Project},
@@ -11,7 +6,7 @@ use crate::{
 };
 use clap::Args;
 use hyperpane_core::{Error, ErrorKind};
-use simulator::Simulator;
+use hyperpane_xcode::{Platform, Simulator};
 use std::{
     ffi::OsString,
     io::{BufRead, BufReader},
@@ -95,7 +90,7 @@ fn ios(
     timeout: Option<Duration>,
 ) -> Result<(), Error> {
     let out = std::env::temp_dir().join("hyperpane");
-    let bundle = bundle::ios(dist, app, &IosPlatform::Simulator, &out)?;
+    let bundle = bundle::ios(dist, app, &Platform::Simulator, &out)?;
     let simulator = Simulator::select(simulator)?;
     let booting = report::step(&format!("Booting {simulator}"));
     simulator.boot()?;

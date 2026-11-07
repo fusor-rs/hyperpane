@@ -1,11 +1,8 @@
-use super::bundle::DEVICE_SDK;
-use crate::{
-    host::{IOS_DEVICE_TARGET, IOS_SIMULATOR_TARGET, MINIMUM_IOS},
-    project, report,
-    utils::output,
-};
+use crate::{project, report};
 use clap::Args;
 use hyperpane_core::{Error, ErrorKind};
+use hyperpane_utils::{tool::output, version::at_least};
+use hyperpane_xcode::{DEVICE_SDK, IOS_DEVICE_TARGET, IOS_SIMULATOR_TARGET, MINIMUM_IOS};
 use serde::Deserialize;
 use std::process::Command;
 
@@ -168,22 +165,4 @@ fn rust_targets() -> Result<String, String> {
 
 fn fusor_version() -> Result<String, String> {
     at_least(&output(project::fusor().arg("--version"))?, MINIMUM_FUSOR)
-}
-
-/// `description` ends with a dotted version, such as `Xcode 27.1`.
-fn at_least(description: &str, minimum: &[u32]) -> Result<String, String> {
-    let version: Option<Vec<u32>> = description
-        .split_whitespace()
-        .last()
-        .and_then(|word| word.split('.').map(|part| part.parse().ok()).collect());
-    let minimum_text = minimum
-        .iter()
-        .map(u32::to_string)
-        .collect::<Vec<_>>()
-        .join(".");
-    match version {
-        Some(version) if version.as_slice() >= minimum => Ok(description.to_owned()),
-        Some(_) => Err(format!("{description} is older than {minimum_text}")),
-        None => Err(format!("cannot read a version from {description:?}")),
-    }
 }
