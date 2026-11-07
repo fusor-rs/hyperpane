@@ -20,6 +20,8 @@ pub struct RunConfig {
     pub name: String,
     /// JavaScript sources injected into every page before the page's own scripts.
     pub scripts: Vec<String>,
+    /// What the app declared in `ios.capabilities`; nothing on macOS.
+    pub capabilities: Vec<Capability>,
 }
 
 /// Where the pages come from.
@@ -31,6 +33,39 @@ pub enum Source {
     Publication(PathBuf),
     /// A running development server, such as `fusor dev`.
     Url(String),
+}
+
+/// A native capability an application declares in
+/// `[package.metadata.hyperpane.ios] capabilities`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Capability {
+    /// Notifications from APNs and from the app itself, and the app's badge.
+    Push,
+}
+
+impl Capability {
+    pub const ALL: [Self; 1] = [Self::Push];
+
+    /// The name in `ios.capabilities`, which also begins the names of its
+    /// bridge calls, such as `push.register`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Push => "push",
+        }
+    }
+
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|capability| capability.name() == name)
+    }
+
+    /// The capability a bridge call such as `push.register` belongs to.
+    pub(crate) fn of_call(call: &str) -> Option<Self> {
+        let (prefix, _) = call.split_once('.')?;
+        Self::named(prefix)
+    }
 }
 
 /// Reads a script to inject, for [`RunConfig::scripts`].
@@ -91,6 +126,7 @@ impl RunConfig {
             source,
             name: arguments.name,
             scripts,
+            capabilities: Vec::new(),
         })
     }
 }

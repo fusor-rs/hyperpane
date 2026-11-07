@@ -42,16 +42,23 @@ disallowed_macros = "deny"
 
 [workspace.dependencies]
 hyperpane-shell = { path = "crates/hyperpane-shell", version = "=0.1.0" }
+block2 = { version = "=0.6.2", default-features = false, features = ["std"] }
 clap = { version = "=4.5.53", features = ["derive"] }
+dispatch2 = { version = "=0.3.1", default-features = false, features = ["std"] }
 http = "=1.5.0"
 objc2 = { version = "=0.6.5", default-features = false, features = ["std"] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = [
   "std",
+  "NSData",
+  "NSDictionary",
   "NSEnumerator",
+  "NSError",
+  "NSJSONSerialization",
   "NSObjCRuntime",
   "NSSet",
   "NSString",
   "NSURL",
+  "NSUUID",
 ] }
 objc2-ui-kit = { version = "=0.3.2", default-features = false, features = [
   "std",
@@ -67,6 +74,17 @@ objc2-ui-kit = { version = "=0.3.2", default-features = false, features = [
   "UIViewController",
   "UIWindow",
   "UIWindowScene",
+  "objc2-user-notifications",
+] }
+objc2-user-notifications = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "block2",
+  "UNNotification",
+  "UNNotificationContent",
+  "UNNotificationRequest",
+  "UNNotificationResponse",
+  "UNNotificationTrigger",
+  "UNUserNotificationCenter",
 ] }
 semver = "=1.0.28"
 serde = { version = "=1.0.228", features = ["derive"] }

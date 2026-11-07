@@ -40,8 +40,8 @@ consumer-ios: fusor-cli
 doctor:
     cargo run -p hyperpane-cli --locked -- doctor
 
-# The release archive for Apple silicon: the CLI and the prebuilt hosts it
-# ships, in target/release-archives/v<version>/.
+# The release archive for Apple silicon: the CLI, the macOS host and the iOS
+# Simulator host library it ships, in target/release-archives/v<version>/.
 archive:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -49,7 +49,8 @@ archive:
     version=$(cargo pkgid -p hyperpane-cli)
     version=${version##*#}
     cargo build --locked --release --target "$target" --bin hyperpane --bin hyperpane-host
-    # Bundling builds the iOS Simulator host the way the CLI always does.
+    # Bundling builds the iOS Simulator host library the way the CLI always
+    # does, with its link flags beside it.
     work=$(mktemp -d)
     trap 'rm -r "$work"' EXIT
     mkdir "$work/site"
@@ -63,14 +64,17 @@ archive:
     mkdir -p "$staging/bin" "$staging/hosts/$target" "$staging/hosts/aarch64-apple-ios-sim" "$out"
     cp "target/$target/release/hyperpane" "$staging/bin/"
     cp "target/$target/release/hyperpane-host" "$staging/hosts/$target/"
-    cp target/aarch64-apple-ios-sim/release/hyperpane-host "$staging/hosts/aarch64-apple-ios-sim/"
+    library=target/aarch64-apple-ios-sim/release/libhyperpane_shell
+    cp "$library.a" "$staging/hosts/aarch64-apple-ios-sim/libhyperpane_host.a"
+    cp "$library.link" "$staging/hosts/aarch64-apple-ios-sim/libhyperpane_host.link"
     cp LICENSE README.md "$staging/"
     COPYFILE_DISABLE=1 tar -czf "$out/$name.tar.gz" -C target/release-archives "$name"
     (cd "$out" && shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256")
     echo "$out/$name.tar.gz"
 
 # Installs the archive from `just archive` with install.sh and checks that the
-# installed CLI bundles its shipped host and that a corrupt download is refused.
+# installed CLI links its shipped host library and that a corrupt download is
+# refused.
 archive-check:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -93,7 +97,7 @@ archive-check:
         echo "the installed CLI built a host instead of using the shipped one" >&2
         exit 1
     fi
-    cmp "$work/Installed.app/hyperpane-host" "$HYPERPANE_INSTALL/hosts/aarch64-apple-ios-sim/hyperpane-host"
+    grep -F "Linking hyperpane-host" "$work/bundle.log"
     cp "$archive" "$work/intact.tar.gz"
     printf 'corrupt download' >> "$archive"
     if sh install.sh "v$version" > "$work/rejected.log" 2>&1; then
@@ -139,6 +143,6 @@ upgrade-check: archive
     release '{"name":"install.sh"},{"name":"'"$archive"'"},{"name":"'"$archive"'.sha256"}'
     "$installed" upgrade
     test "$("$installed" --version)" = "hyperpane $next"
-    cmp "$HYPERPANE_INSTALL/hosts/aarch64-apple-ios-sim/hyperpane-host" \
-        "$archives/hyperpane-$next-aarch64-apple-darwin/hosts/aarch64-apple-ios-sim/hyperpane-host"
+    library=hosts/aarch64-apple-ios-sim/libhyperpane_host.a
+    cmp "$HYPERPANE_INSTALL/$library" "$archives/hyperpane-$next-aarch64-apple-darwin/$library"
     "$installed" upgrade 2>&1 | grep -F "hyperpane $next is the latest release"

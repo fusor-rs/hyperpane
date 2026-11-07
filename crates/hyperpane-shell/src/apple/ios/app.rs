@@ -1,15 +1,21 @@
-use super::scene::SceneDelegate;
-use crate::host::Host;
+use super::{push, scene::SceneDelegate};
+use crate::{Capability, host::Host};
 use objc2::{
     ClassType, MainThreadMarker, MainThreadOnly, define_class, rc::Retained,
     runtime::NSObjectProtocol,
 };
-use objc2_foundation::NSString;
+use objc2_foundation::{NSData, NSDictionary, NSError, NSString};
 use objc2_ui_kit::{
     UIApplication, UIApplicationDelegate, UIResponder, UISceneConfiguration,
     UISceneConnectionOptions, UISceneSession,
 };
-use std::cell::RefCell;
+use std::{
+    cell::RefCell,
+    ffi::{c_char, c_int},
+};
+
+/// What `main` returns when the host cannot start, as `ExitCode::FAILURE` does.
+const EXIT_FAILURE: c_int = 1;
 
 thread_local! {
     /// The host `run` was given, until the scene delegate shows it.
@@ -25,6 +31,32 @@ define_class!(
     unsafe impl NSObjectProtocol for AppDelegate {}
 
     unsafe impl UIApplicationDelegate for AppDelegate {
+        #[unsafe(method(application:didFinishLaunchingWithOptions:))]
+        fn did_finish_launching(
+            &self,
+            _application: &UIApplication,
+            _options: Option<&NSDictionary>,
+        ) -> bool {
+            let push = PENDING.with_borrow(|host| {
+                host.as_ref()
+                    .is_some_and(|host| host.config.capabilities.contains(&Capability::Push))
+            });
+            if push {
+                push::install(self.mtm());
+            }
+            true
+        }
+
+        #[unsafe(method(application:didRegisterForRemoteNotificationsWithDeviceToken:))]
+        fn did_register(&self, _application: &UIApplication, token: &NSData) {
+            push::registered(token);
+        }
+
+        #[unsafe(method(application:didFailToRegisterForRemoteNotificationsWithError:))]
+        fn did_fail_to_register(&self, _application: &UIApplication, error: &NSError) {
+            push::registration_failed(error);
+        }
+
         #[unsafe(method_id(application:configurationForConnectingSceneSession:options:))]
         fn configuration(
             &self,
@@ -43,6 +75,14 @@ define_class!(
         }
     }
 );
+
+/// The app's entry point: the CLI links it into each app's executable from the
+/// host library. UIKit reads the arguments itself.
+#[unsafe(no_mangle)]
+extern "C" fn main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
+    crate::start();
+    EXIT_FAILURE
+}
 
 /// Runs UIKit with the host's delegates. The host is opened before, so its
 /// loopback listener, if any, already runs on its own thread.

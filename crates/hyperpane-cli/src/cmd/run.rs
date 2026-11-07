@@ -65,7 +65,10 @@ impl Run {
 /// Opens the host in a macOS window. `page` is the directory `fusor build`
 /// wrote, or `--url` and a development server address.
 fn mac(page: &[OsString], app: &App, timeout: Option<Duration>) -> Result<(), Error> {
-    let mut command = Command::new(host::locate(app.host_binary.as_deref(), host::MAC_TARGET)?);
+    let mut command = Command::new(host::executable(
+        app.host_binary.as_deref(),
+        host::MAC_TARGET,
+    )?);
     command.args(page).arg("--name").arg(&app.name);
     for script in &app.scripts {
         command.arg("--script").arg(script);

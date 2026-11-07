@@ -18,6 +18,7 @@ name = "Orders"
 bundle-id = "com.example.orders"
 
 [package.metadata.hyperpane.ios]
+capabilities = ["push"]
 url-schemes = ["orders"]
 
 [package.metadata.hyperpane.ios.usage]
@@ -28,6 +29,7 @@ location = "Shows the stores near you."
 | --- | --- | --- |
 | `name` | `Hyperpane` | The app's name: the bundle's directory name, `CFBundleName` and `CFBundleDisplayName`, and the window title on macOS. |
 | `bundle-id` | `build.fusor.hyperpane` | `CFBundleIdentifier`. |
+| `ios.capabilities` | none | The native capabilities the page calls, and their entitlements; see [capabilities.md](capabilities.md). |
 | `ios.url-schemes` | none | `CFBundleURLTypes`: URLs with these schemes open the app. |
 | `ios.usage` | none | One usage description per key, which iOS shows when it asks the person for access (table below). |
 
@@ -55,34 +57,71 @@ orders://cart`, iOS asks the person to confirm and then:
 
 ## Building the host
 
-The executable is the same `hyperpane-host` that runs in a macOS window,
-compiled for the simulator:
+On iOS the host is a static library that exports the app's `main`, and the
+CLI links it into each app's `hyperpane-host`. The library is built with:
 
 ```sh
-IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo build --release --locked \
-  --target aarch64-apple-ios-sim -p hyperpane-shell --bin hyperpane-host
+IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo rustc --release --locked -p hyperpane-shell --lib \
+  --crate-type staticlib --target aarch64-apple-ios-sim -- --print native-static-libs
 ```
 
-Release archives ship this executable, built that way, and the CLI uses it.
-A CLI built from a checkout builds it from that checkout; one installed from
-crates.io installs the `hyperpane-shell` crate of its own version with Cargo,
-once, into `~/.hyperpane/cache`. `--host-binary <path>` replaces all of these
-with an executable you built.
+The frameworks and system libraries the link needs are the words of rustc's
+`note: native-static-libs:` line, which the CLI keeps in a `.link` file beside
+the library.
 
-The host is an ordinary Rust program with a `main` function on both
-platforms. On iOS it reads `hyperpane.json` and opens the publication, then
-calls `UIApplicationMain` with its own app delegate, which gives every scene
-the host's scene delegate. When the first window scene connects, the scene
+Release archives ship the library as
+`hosts/aarch64-apple-ios-sim/libhyperpane_host.a` with
+`libhyperpane_host.link`, and the CLI links that one. A CLI built from a
+checkout builds the library from that checkout. One installed from crates.io
+generates a crate in `~/.hyperpane/cache/<version>/aarch64-apple-ios-sim/`
+that depends on the `hyperpane-shell` crate of its own version, builds it the
+same way once, and keeps the two files there. `--host-binary <path>` replaces
+all of these with a library you built: for iOS it names the `.a`, with its
+link flags in the `.link` file beside it.
+
+On macOS the host is an ordinary Rust program. On iOS its exported `main`
+reads `hyperpane.json` and opens the publication, then calls
+`UIApplicationMain` with its own app delegate, which gives every scene the
+host's scene delegate. When the first window scene connects, the scene
 delegate creates a `UIWindow` with a stock `UIViewController` as its root,
 makes the window key and visible, and builds the web view into the
 controller's view. If that fails, the host prints an `error` event and exits
 with status 1.
 
+### The link step
+
+`bundle` and `run --ios` link the library into each app's executable with
+`swiftc`, so that Swift sources can join the same link, and put the app's
+entitlements into it:
+
+```sh
+xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator \
+  libhyperpane_host.a <the words of the .link file> \
+  -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker entitlements.plist \
+  -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker entitlements.der \
+  -o <name>.app/hyperpane-host
+```
+
+The simulator reads an app's entitlements from those two sections, which is
+what Xcode writes for a simulator build; Apple documents neither.
+`entitlements.der` comes from `derq query -f xml -i entitlements.plist -o
+entitlements.der --raw`. After linking, the CLI checks with `otool -l` that both
+sections are there. This step was last verified with Xcode 27.1; `hyperpane
+doctor` checks that `swiftc` and `derq` are installed.
+
+### Entitlements
+
+| Entitlement | Value | When |
+| --- | --- | --- |
+| `application-identifier` | the bundle identifier | Always, as Xcode does for the simulator without a team. |
+| `keychain-access-groups` | an array holding the bundle identifier | Always, likewise. |
+| `aps-environment` | `development` | With the `push` capability. |
+
 ## The bundle
 
 ```text
 <name>.app/
-├── hyperpane-host     the host, built for aarch64-apple-ios-sim
+├── hyperpane-host     the host library, linked for aarch64-apple-ios-sim
 ├── Info.plist
 ├── PkgInfo            APPL????
 ├── hyperpane.json     the run configuration
@@ -91,13 +130,14 @@ with status 1.
 
 `hyperpane.json` holds the host's run configuration. The publication path in
 it is relative and resolves against the bundle; scripts given with `--script`
-are stored inline:
+are stored inline, and `capabilities` are the declared ones:
 
 ```json
 {
   "source": { "publication": "publication" },
   "name": "Consumer",
-  "scripts": []
+  "scripts": [],
+  "capabilities": ["push"]
 }
 ```
 
@@ -130,7 +170,7 @@ are stored inline:
 
 1. builds the application with fusor and checks its output (base path `/`,
    manifest version);
-2. builds the host and assembles the bundle;
+2. builds the host library, assembles the bundle and links the host into it;
 3. picks a simulator: the one named by `--simulator <name or UDID>`, otherwise a
    booted iPhone, otherwise the first iPhone of the newest iOS runtime;
 4. boots it if needed and waits (`xcrun simctl bootstatus <udid> -b`);
@@ -199,9 +239,8 @@ Also:
 
 Not built yet:
 
-- device builds for `aarch64-apple-ios`, code signing, provisioning profiles
-  and entitlements;
+- device builds for `aarch64-apple-ios`, code signing, provisioning profiles,
+  and entitlements on a device;
 - a generated Xcode project and `xcodebuild`, for archives and TestFlight;
 - a widget extension, which is how an iPhone app reaches HomeView;
-- re-checking App Transport Security for the loopback origin on a device;
-- a prebuilt host, so applications need no hyperpane checkout.
+- re-checking App Transport Security for the loopback origin on a device.

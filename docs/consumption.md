@@ -162,13 +162,26 @@ frame's origin, and gets no answer; wry drops messages from `blob:` and
 
 | Call or event | Data | Where |
 | --- | --- | --- |
-| `app.launch` (call) | `{ "url": "…" }` when a URL launched the app, otherwise `null`; `null` on every later call | iOS; always `null` on macOS |
+| `app.launch` (call) | `{ "url": "…" }` when a URL launched the app, `{ "notification": { "action": "…", "userInfo": {…} } }` when a notification did, otherwise `null`; `null` on every later call | iOS; always `null` on macOS |
 | `app.opened` (event) | `{ "url": "…" }`, a URL that opened the running app | iOS |
 
 What launched the app is pulled with `app.launch`, not pushed as an event:
 fusor starts its WebAssembly asynchronously, and the page asks once it is
 ready. URLs reach an app only for the schemes it declares; see
-[ios.md](ios.md). Any other name fails with an error of kind `capability`.
+[ios.md](ios.md).
+
+Calls named `<capability>.<call>`, such as `push.register`, belong to a
+capability the app declares; [capabilities.md](capabilities.md) lists them
+with their events. Such a call fails with an error of kind `capability` when:
+
+- the app does not declare the capability; the remedy names
+  `ios.capabilities` in `[package.metadata.hyperpane]`;
+- the host runs on macOS, where the remedy says the call "is available on iOS
+  for now";
+- the capability refuses it, such as a call with invalid arguments or one
+  that iOS answers with an error.
+
+Any other name fails with an error of kind `capability` too.
 
 ## The host's output
 
@@ -189,6 +202,9 @@ else:
 
 `kind` is one of `configuration`, `publication`, `host`, `web-view`,
 `capability`, `loopback`, `toolchain`, `simulator`, `bundle` and `upgrade`.
+`capability` is the kind of a refused bridge call (above), which the page
+receives as the rejection of `hyperpane.call`; the host prints it as an event
+only when it cannot read a notification's payload.
 Standard error carries diagnostics for people, such as a failed loopback
 request, and is not part of the contract.
 

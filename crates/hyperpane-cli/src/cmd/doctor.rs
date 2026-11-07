@@ -15,14 +15,17 @@ const MINIMUM_XCODE: &[u32] = &[27];
 const MINIMUM_FUSOR: &[u32] = &[0, 1, 2];
 const IOS_DEVICE_TARGET: &str = "aarch64-apple-ios";
 const XCODE_DEVELOPER_SUFFIX: &str = ".app/Contents/Developer";
+const SELECT_XCODE: &str = "sudo xcode-select -s /Applications/Xcode.app/Contents/Developer";
+/// The tools that link the iOS host into each app.
+const LINK_TOOLS: [&str; 2] = ["swiftc", "derq"];
 
 type Probe = fn() -> Result<String, String>;
 
-const CHECKS: [(&str, Probe, &str); 6] = [
+const CHECKS: [(&str, Probe, &str); 7] = [
     (
         "Xcode developer directory",
         developer_directory,
-        "sudo xcode-select -s /Applications/Xcode.app/Contents/Developer",
+        SELECT_XCODE,
     ),
     ("Xcode license", license, "sudo xcodebuild -license accept"),
     (
@@ -30,6 +33,7 @@ const CHECKS: [(&str, Probe, &str); 6] = [
         xcode_version,
         "install Xcode 27 or later from the App Store, then run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`",
     ),
+    ("Xcode command-line tools", link_tools, SELECT_XCODE),
     (
         "iOS Simulator runtime",
         simulator_runtime,
@@ -98,6 +102,14 @@ fn xcode_version() -> Result<String, String> {
     let description = output(Command::new("xcodebuild").arg("-version"))?;
     let release = description.lines().next().unwrap_or_default().to_owned();
     at_least(&release, MINIMUM_XCODE)
+}
+
+fn link_tools() -> Result<String, String> {
+    let paths = LINK_TOOLS
+        .into_iter()
+        .map(|tool| output(Command::new("xcrun").args(["--find", tool])))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(paths.join(", "))
 }
 
 fn simulator_runtime() -> Result<String, String> {

@@ -71,7 +71,9 @@ main() {
   verify_archive "$temporary/$archive"
   tar -xzf "$temporary/$archive" -C "$temporary"
   unpacked="$temporary/$name"
-  for file in bin/hyperpane "hosts/$target/hyperpane-host" hosts/aarch64-apple-ios-sim/hyperpane-host; do
+  for file in bin/hyperpane "hosts/$target/hyperpane-host" \
+    hosts/aarch64-apple-ios-sim/libhyperpane_host.a \
+    hosts/aarch64-apple-ios-sim/libhyperpane_host.link; do
     [ -f "$unpacked/$file" ] && [ ! -L "$unpacked/$file" ] ||
       fail "archive has no regular $file"
   done

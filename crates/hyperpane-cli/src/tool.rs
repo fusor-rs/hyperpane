@@ -1,5 +1,5 @@
 use hyperpane_shell::{Error, ErrorKind};
-use std::process::Command;
+use std::process::{Command, Output};
 
 /// Runs `command` to completion and returns its standard output.
 pub(crate) fn capture(
@@ -7,6 +7,12 @@ pub(crate) fn capture(
     kind: ErrorKind,
     remedy: &str,
 ) -> Result<String, Error> {
+    let output = run(command, kind, remedy)?;
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Runs `command` to completion and returns what it wrote, unless it failed.
+pub(crate) fn run(command: &mut Command, kind: ErrorKind, remedy: &str) -> Result<Output, Error> {
     let output = command.output().map_err(|error| {
         Error::new(
             kind,
@@ -26,7 +32,7 @@ pub(crate) fn capture(
             remedy,
         ));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(output)
 }
 
 pub(crate) fn describe(command: &Command) -> String {

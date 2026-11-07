@@ -95,6 +95,7 @@ impl Host {
         launch: Option<Launch>,
     ) -> Result<(), Error> {
         let origin = self.served.origin().to_owned();
+        let capabilities = self.config.capabilities.clone();
         let webview = builder(self.served, self.config)
             .build(window)
             .map_err(|error| {
@@ -104,7 +105,7 @@ impl Host {
                     "check that WebKit is available to this process",
                 )
             })?;
-        bridge::attach(Box::new(webview), origin, launch);
+        bridge::attach(Box::new(webview), origin, launch, capabilities);
         Ok(())
     }
 }

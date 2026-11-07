@@ -25,7 +25,7 @@ mod macos;
 mod publication;
 
 pub use bridge::HostEvent;
-pub use config::{BUNDLE_CONFIG, DEFAULT_NAME, RunConfig, Source, read_script};
+pub use config::{BUNDLE_CONFIG, Capability, DEFAULT_NAME, RunConfig, Source, read_script};
 pub use error::{Error, ErrorKind};
 pub use publication::{Origin, Publication};
 

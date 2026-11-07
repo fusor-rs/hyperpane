@@ -3,6 +3,7 @@
 (() => {
   if (window.top !== window) return;
   const SAVED = 'hyperpane-probe';
+  const PUSHED = 'hyperpane-probe-push';
   const DEADLINE_MS = 15000;
   const errors = [];
   for (const level of ['error', 'warn']) {
@@ -15,6 +16,9 @@
   window.addEventListener('error', (event) => errors.push(`error event: ${event.message}`));
   window.addEventListener('unhandledrejection', (event) =>
     errors.push(`unhandled rejection: ${String(event.reason)}`));
+  // The test pushes on the first ready line, which may reach the first document.
+  hyperpane.on('push.received', ({ userInfo }) =>
+    sessionStorage.setItem(PUSHED, JSON.stringify(userInfo)));
 
   const text = (selector) => document.querySelector(selector)?.textContent ?? null;
   const settled = async (read, done) => {
@@ -81,6 +85,20 @@
     };
   };
 
+  const push = async () => {
+    try {
+      const { token } = await hyperpane.call('push.register');
+      const pushed = await settled(() => sessionStorage.getItem(PUSHED), (value) => value !== null);
+      const received = JSON.parse(pushed);
+      return {
+        token_hex: /^[0-9a-f]+$/.test(token),
+        received: received && { route: received.route },
+      };
+    } catch (error) {
+      return { kind: error.kind, remedy: error.remedy };
+    }
+  };
+
   window.addEventListener('load', async () => {
     const saved = sessionStorage.getItem(SAVED);
     if (saved === null) {
@@ -94,7 +112,11 @@
     await hydrated();
     const reload = { path: location.pathname, page: text('#page') };
     const report = {
-      ...first.report, reload, bridge: await bridge(), errors: [...first.errors, ...errors],
+      ...first.report,
+      reload,
+      bridge: await bridge(),
+      push: await push(),
+      errors: [...first.errors, ...errors],
     };
     window.ipc.postMessage(JSON.stringify({ type: 'report', report }));
   });

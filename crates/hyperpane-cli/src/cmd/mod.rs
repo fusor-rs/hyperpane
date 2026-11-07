@@ -59,7 +59,9 @@ pub(crate) struct AppOptions {
     /// A JavaScript file to inject into every page; repeatable
     #[arg(long = "script")]
     scripts: Vec<PathBuf>,
-    /// Use this host executable instead of building one from this checkout
+    /// Use this host instead of building one from this checkout: the
+    /// executable on macOS, the static library with its .link file beside it
+    /// for iOS
     #[arg(long)]
     host_binary: Option<PathBuf>,
 }

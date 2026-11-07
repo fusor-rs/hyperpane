@@ -8,20 +8,49 @@ export interface HyperpaneError {
   remedy: string;
 }
 
-/** What `app.launch` returns: the URL that launched the app, or `null`. */
-export type Launch = { url: string } | null;
+/** How the person responded to a notification; the data of `push.opened`. */
+export interface NotificationResponse {
+  /** `com.apple.UNNotificationDefaultActionIdentifier` for a tap. */
+  action: string;
+  userInfo: Record<string, unknown>;
+}
+
+/** What `app.launch` returns: the URL or the notification that launched the app, or `null`. */
+export type Launch = { url: string } | { notification: NotificationResponse } | null;
 
 /** The data of `app.opened`: a URL that opened the running app. */
 export interface Opened {
   url: string;
 }
 
+/** The data of `push.received`: a notification that arrived in the foreground. */
+export interface Received {
+  userInfo: Record<string, unknown>;
+}
+
+/** The arguments of `push.schedule`, a local notification `seconds` from now. */
+export interface Schedule {
+  title: string;
+  body: string;
+  seconds: number;
+  data?: Record<string, unknown>;
+}
+
 export interface Hyperpane {
   /** Rejects with a {@link HyperpaneError}. */
   call(name: 'app.launch'): Promise<Launch>;
+  call(
+    name: 'push.requestPermission',
+    args?: { alert?: boolean; badge?: boolean; sound?: boolean },
+  ): Promise<{ granted: boolean }>;
+  call(name: 'push.register'): Promise<{ token: string }>;
+  call(name: 'push.setBadge', args: { count: number }): Promise<null>;
+  call(name: 'push.schedule', args: Schedule): Promise<null>;
   call(name: string, args?: object): Promise<unknown>;
   /** Returns a function that removes `handler`. */
   on(name: 'app.opened', handler: (data: Opened) => void): () => void;
+  on(name: 'push.received', handler: (data: Received) => void): () => void;
+  on(name: 'push.opened', handler: (data: NotificationResponse) => void): () => void;
   on(name: string, handler: (data: unknown) => void): () => void;
 }
 

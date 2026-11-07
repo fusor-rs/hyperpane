@@ -1,4 +1,4 @@
-use super::app::PENDING;
+use super::{app::PENDING, push};
 use crate::{
     Error, ErrorKind,
     bridge::{self, HostEvent, Launch},
@@ -83,14 +83,15 @@ fn show(
     Ok(())
 }
 
-/// The URL that launched the app, which `app.launch` returns.
+/// The URL or the notification that launched the app, which `app.launch`
+/// returns.
 fn launch(options: &UISceneConnectionOptions) -> Option<Launch> {
     // UISceneOptions.h declares URLContexts nonnull; UIKit returns nil when no URL opened the app.
     // SAFETY: URLContexts takes no arguments and returns an NSSet of UIOpenURLContext or nil.
     let contexts: Option<Retained<NSSet<UIOpenURLContext>>> =
         unsafe { msg_send![options, URLContexts] };
-    let contexts = contexts?;
-    urls(&contexts).next().map(Launch::Url)
+    let url = contexts.and_then(|contexts| urls(&contexts).next());
+    url.map(Launch::Url).or_else(|| push::launch(options))
 }
 
 fn urls(contexts: &NSSet<UIOpenURLContext>) -> impl Iterator<Item = String> {

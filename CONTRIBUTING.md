@@ -62,7 +62,8 @@ Run `just check` before considering a change complete:
 
 The consumer tests launch real WebKit. `just consumer` opens a window for a few
 seconds; `just consumer-ios` uses a booted iPhone simulator, or boots the first
-iPhone of the newest iOS runtime.
+iPhone of the newest iOS runtime. It sends the app a notification with
+`xcrun simctl push booted`, so keep at most one simulator booted.
 
 A change to what the host serves, the bridge or the bundle needs both consumer
 tests. The loopback mode for shared-memory publications is not in the consumer
@@ -87,14 +88,16 @@ that the tag matches the version and runs `just archive`, `just archive-check`
 and `just upgrade-check` on the `xcode-27` runner:
 
 - `just archive` builds the CLI and the macOS host, builds the iOS Simulator
-  host through the CLI's own build path, and packages them as
+  host library through the CLI's own build path, and packages them as
   `hyperpane-VERSION-aarch64-apple-darwin.tar.gz`, holding `bin/hyperpane`,
-  `hosts/<target>/hyperpane-host`, `LICENSE` and `README.md`, with a `.sha256`
-  file.
+  `hosts/aarch64-apple-darwin/hyperpane-host`, the host library
+  `hosts/aarch64-apple-ios-sim/libhyperpane_host.a` with its link flags in
+  `libhyperpane_host.link`, `LICENSE` and `README.md`, with a `.sha256` file.
 - `just archive-check` installs that archive with [install.sh](install.sh) from
   the local files (`HYPERPANE_DOWNLOAD_BASE`), checks the installed version,
-  assembles an app with the installed CLI and checks that it carries the
-  shipped host, and checks that a corrupt download is refused.
+  assembles an app with the installed CLI and checks that it links the shipped
+  host library instead of building one, and checks that a corrupt download is
+  refused.
 - `just upgrade-check` builds the next patch version from a copy of the
   checkout, serves both archives and a release description from local files
   (`HYPERPANE_RELEASE_URL`), and checks that `hyperpane upgrade` refuses an

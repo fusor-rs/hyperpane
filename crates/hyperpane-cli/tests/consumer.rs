@@ -2,7 +2,11 @@
 //! `hyperpane run` and checks what the injected probe observed. `just consumer`
 //! and `just consumer-ios` point `FUSOR_BIN` at the sibling fusor checkout.
 use serde_json::{Value, json};
-use std::{fs, process::Command};
+use std::{
+    fs,
+    io::{BufRead, BufReader},
+    process::{Command, Stdio},
+};
 
 const MANIFEST: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -10,10 +14,17 @@ const MANIFEST: &str = concat!(
 );
 const DIST: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/consumer/dist");
 const PROBE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/consumer/probe.js");
+const PUSH_PAYLOAD: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../tests/consumer/push.json"
+);
+const BUNDLE_ID: &str = "build.fusor.hyperpane.consumer";
 const TIMEOUT_SECONDS: &str = "180";
 
-fn run_consumer(platform_arguments: &[&str]) -> Vec<Value> {
-    let output = Command::new(env!("CARGO_BIN_EXE_hyperpane"))
+/// Runs the consumer and returns the host's events. `on_ready` runs once, on
+/// the first `ready` event, while the app is running.
+fn run_consumer(platform_arguments: &[&str], mut on_ready: impl FnMut()) -> Vec<Value> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_hyperpane"))
         .args([
             "run",
             "--manifest-path",
@@ -24,23 +35,42 @@ fn run_consumer(platform_arguments: &[&str]) -> Vec<Value> {
             TIMEOUT_SECONDS,
         ])
         .args(platform_arguments)
-        .output()
+        .stdout(Stdio::piped())
+        .spawn()
         .expect("hyperpane starts");
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stdout = child.stdout.take().expect("standard output is piped");
+    let mut events: Vec<Value> = Vec::new();
+    for line in BufReader::new(stdout).lines() {
+        let line = line.expect("hyperpane writes UTF-8 lines");
+        println!("{line}");
+        if !line.starts_with('{') {
+            continue;
+        }
+        let event: Value = serde_json::from_str(&line).expect("host events are JSON");
+        let first_ready =
+            event["event"] == "ready" && !events.iter().any(|seen| seen["event"] == "ready");
+        events.push(event);
+        if first_ready {
+            on_ready();
+        }
+    }
+    let status = child.wait().expect("hyperpane runs to completion");
     assert!(
-        output.status.success(),
-        "hyperpane run failed\nstdout:\n{stdout}\nstderr:\n{}",
-        String::from_utf8_lossy(&output.stderr)
+        status.success(),
+        "hyperpane run failed; its output is above"
     );
-    println!("{stdout}");
-    stdout
-        .lines()
-        .filter(|line| line.starts_with('{'))
-        .map(|line| serde_json::from_str(line).expect("host events are JSON"))
-        .collect()
+    events
 }
 
-fn assert_consumer_ran(events: &[Value], device: &str, platform: &str) {
+fn push_to_consumer() {
+    // Exits 211 (UNErrorDomain 2003) without permission, yet delivers to the app in the foreground.
+    Command::new("xcrun")
+        .args(["simctl", "push", "booted", BUNDLE_ID, PUSH_PAYLOAD])
+        .status()
+        .expect("xcrun runs");
+}
+
+fn assert_consumer_ran(events: &[Value], device: &str, platform: &str, push: &Value) {
     let manifest: Value =
         serde_json::from_slice(&fs::read(format!("{DIST}/.fusor-output.json")).unwrap()).unwrap();
     let event = |name: &str| {
@@ -81,6 +111,7 @@ fn assert_consumer_ran(events: &[Value], device: &str, platform: &str) {
         report["bridge"],
         json!({ "launch": null, "unknown": { "kind": "capability" }, "platform": platform })
     );
+    assert_eq!(&report["push"], push);
     let errors: Vec<_> = events
         .iter()
         .filter(|event| event["event"] == "error")
@@ -101,10 +132,16 @@ fn assert_consumer_ran(events: &[Value], device: &str, platform: &str) {
 
 #[test]
 fn consumer_runs_in_a_macos_window() {
-    assert_consumer_ran(&run_consumer(&[]), "Macintosh", "macos");
+    let push = json!({
+        "kind": "capability",
+        "remedy": "push.register is available on iOS for now",
+    });
+    assert_consumer_ran(&run_consumer(&[], || {}), "Macintosh", "macos", &push);
 }
 
 #[test]
 fn consumer_runs_in_the_ios_simulator() {
-    assert_consumer_ran(&run_consumer(&["--ios"]), "iPhone", "ios");
+    let push = json!({ "token_hex": true, "received": { "route": "/details" } });
+    let events = run_consumer(&["--ios"], push_to_consumer);
+    assert_consumer_ran(&events, "iPhone", "ios", &push);
 }

@@ -37,6 +37,8 @@ hyperpane builds the application with fusor, assembles an iOS app around it, ins
 ✓ Built hyperpane-host in 1.3s
 ○ Assembling My App.app ...
 ✓ Assembled My App.app in 7ms
+○ Linking hyperpane-host for aarch64-apple-ios-sim ...
+✓ Linked hyperpane-host in 531ms
 ○ Booting iPhone 17 (iOS 27.0) ...
 ✓ Booted iPhone 17 (iOS 27.0) in 94ms
 ○ Installing My App.app ...
@@ -55,7 +57,7 @@ hyperpane runs on Macs with Apple silicon. It needs Xcode 27 with an iOS 27 Simu
 
 ### Install a binary release
 
-The installer downloads the latest GitHub release, verifies its SHA-256 checksum and installs `hyperpane` in `~/.hyperpane/bin`, with prebuilt hosts for the Mac and the iOS Simulator in `~/.hyperpane/hosts`. It needs no Rust toolchain:
+The installer downloads the latest GitHub release, verifies its SHA-256 checksum and installs `hyperpane` in `~/.hyperpane/bin`, with the prebuilt Mac host and the iOS Simulator host library, which hyperpane links into each app, in `~/.hyperpane/hosts`. It needs no Rust toolchain:
 
 ```sh
 curl -fsSL https://github.com/fusor-rs/hyperpane/releases/latest/download/install.sh | sh
@@ -115,7 +117,8 @@ hyperpane upgrade
 | Guide | Covers |
 | --- | --- |
 | [The host's contract](docs/consumption.md) | What the host reads from fusor's output, how it serves it, the loopback rule, the bridge and the JSON events |
-| [iOS](docs/ios.md) | Declaring the app, the app bundle, every `Info.plist` key, the simulator flow, how the app feels, and what your HTML must do |
+| [iOS](docs/ios.md) | Declaring the app, the host library and its link step, the app bundle, every `Info.plist` key, the simulator flow, how the app feels, and what your HTML must do |
+| [Capabilities](docs/capabilities.md) | Native features a page calls through the bridge, starting with push notifications |
 | [Contributing](CONTRIBUTING.md) | Setup, checks, the fusor checkout the tests use, and releasing |
 
 ## Status and known limitations
@@ -132,13 +135,14 @@ hyperpane is v0.1 and experimental. Until 1.0, each minor release may change the
 | iPhone and iPad devices | Not yet: signing, provisioning and TestFlight come next |
 | `fusor dev` in a window | macOS only |
 | Threaded worker pools | Manual runs on macOS and in the iPhone Simulator |
+| Push notifications | iPhone Simulator: token and foreground delivery in CI; permission, banners and opening a notification by hand ([capabilities](docs/capabilities.md)) |
 | Mac Catalyst, visionOS | Not supported |
 
 **Not supported yet:**
 
 - Device builds, signing, App Store delivery and the widget extension. The simulator bundle is unsigned.
 - `window.open` on iOS: wry 0.57 handles new-window requests only on macOS. Links with `target="_blank"` work on both platforms.
-- Native features through the bridge: menus, file dialogs, clipboard, notifications, the keychain.
+- Native features through the bridge beyond push notifications on iOS: menus, file dialogs, clipboard, the keychain, and notifications on macOS.
 - A stated oldest iOS. hyperpane declares iOS 17.0 because fusor doesn't state the oldest WebKit it supports ([fusor#66](https://github.com/fusor-rs/fusor/issues/66)); only iOS 27 simulators are tested.
 
 ## How is this different from Tauri?

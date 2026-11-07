@@ -1,6 +1,6 @@
 use crate::{report, tool};
 use clap::Args;
-use hyperpane_shell::{Error, ErrorKind};
+use hyperpane_shell::{Capability, Error, ErrorKind};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
@@ -68,6 +68,7 @@ pub(crate) struct Declaration {
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
 pub(crate) struct IosDeclaration {
+    pub(crate) capabilities: Vec<Capability>,
     pub(crate) url_schemes: Vec<String>,
     pub(crate) usage: BTreeMap<Usage, String>,
 }
@@ -179,6 +180,7 @@ pub(crate) fn declaration(manifest: &Path, hyperpane: Option<Value>) -> Result<D
     let Some(hyperpane) = hyperpane else {
         return Ok(Declaration::default());
     };
+    known_capabilities(manifest, &hyperpane)?;
     serde_json::from_value(hyperpane).map_err(|error| {
         Error::new(
             ErrorKind::Configuration,
@@ -189,4 +191,32 @@ pub(crate) fn declaration(manifest: &Path, hyperpane: Option<Value>) -> Result<D
             "correct it as docs/ios.md describes under \"Declaring the app\"",
         )
     })
+}
+
+/// Checked before the rest, so that the remedy, not only the message, lists
+/// the capabilities there are.
+fn known_capabilities(manifest: &Path, hyperpane: &Value) -> Result<(), Error> {
+    let declared = hyperpane
+        .pointer("/ios/capabilities")
+        .and_then(Value::as_array);
+    let unknown = declared
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .find(|name| Capability::named(name).is_none());
+    let Some(unknown) = unknown else {
+        return Ok(());
+    };
+    let known: Vec<_> = Capability::ALL.into_iter().map(Capability::name).collect();
+    Err(Error::new(
+        ErrorKind::Configuration,
+        format!(
+            "[package.metadata.hyperpane] in {} declares the unknown capability {unknown:?}",
+            manifest.display()
+        ),
+        format!(
+            "declare only these in ios.capabilities: {}",
+            known.join(", ")
+        ),
+    ))
 }

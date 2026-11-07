@@ -1,4 +1,4 @@
-use crate::{Error, ErrorKind, host::url_origin};
+use crate::{Capability, Error, ErrorKind, host::url_origin};
 use http::Request;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -16,7 +16,12 @@ enum PageMessage {
     /// A test harness's result. The host prints it and exits successfully.
     Report { report: Value },
     /// `hyperpane.call`; the host answers with a result carrying the same `id`.
-    Call { id: u64, name: String },
+    Call {
+        id: u64,
+        name: String,
+        #[serde(default)]
+        args: Value,
+    },
     /// The page's first `hyperpane.on`: from now on it receives events.
     Listen,
 }
@@ -49,12 +54,45 @@ struct Event {
 /// What launched the app, which `app.launch` returns once.
 #[derive(Serialize)]
 #[serde(rename_all = "kebab-case")]
+#[cfg_attr(
+    not(target_os = "ios"),
+    expect(
+        dead_code,
+        reason = "only iOS launches an app with a URL or a notification"
+    )
+)]
 pub(crate) enum Launch {
+    Url(String),
+    Notification(NotificationResponse),
+}
+
+/// How the person responded to a notification: `action` is
+/// `com.apple.UNNotificationDefaultActionIdentifier` when they tapped it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NotificationResponse {
+    pub(crate) action: String,
+    pub(crate) user_info: Value,
+}
+
+/// A call that may be answered later. Each document numbers its calls from 1,
+/// so the answer goes only to the document that made the call.
+#[derive(Clone, Copy)]
+pub(crate) struct CallId {
+    document: u64,
+    number: u64,
+}
+
+/// A call to a declared capability, which runs natively once the bridge has
+/// let go of the page, so that native code may answer at once or later.
+pub(crate) struct NativeCall {
+    pub(crate) id: CallId,
+    pub(crate) name: String,
     #[cfg_attr(
         not(target_os = "ios"),
-        expect(dead_code, reason = "only iOS launches an app with a URL")
+        expect(dead_code, reason = "capability calls run only on iOS")
     )]
-    Url(String),
+    pub(crate) args: Value,
 }
 
 /// What the bridge needs of the web view; the tests install one that records.
@@ -78,6 +116,8 @@ struct Bridge {
     page: Box<dyn Page>,
     origin: String,
     launch: Option<Launch>,
+    capabilities: Vec<Capability>,
+    document: u64,
     listening: bool,
     queue: Vec<Event>,
 }
@@ -111,14 +151,31 @@ pub(crate) fn emit(event: &HostEvent) {
 }
 
 /// Hands the page served from `origin` to the bridge.
-pub(crate) fn attach(page: Box<dyn Page>, origin: String, launch: Option<Launch>) {
+pub(crate) fn attach(
+    page: Box<dyn Page>,
+    origin: String,
+    launch: Option<Launch>,
+    capabilities: Vec<Capability>,
+) {
     BRIDGE.set(Some(Bridge {
         page,
         origin,
         launch,
+        capabilities,
+        document: 0,
         listening: false,
         queue: Vec::new(),
     }));
+}
+
+/// Whether there is a page yet; UIKit can report a notification before the
+/// scene that shows the page connects.
+#[cfg_attr(
+    not(target_os = "ios"),
+    expect(dead_code, reason = "only iOS has notifications")
+)]
+pub(crate) fn attached() -> bool {
+    BRIDGE.with_borrow(Option::is_some)
 }
 
 fn with_bridge<T>(action: impl FnOnce(&mut Bridge) -> T) -> T {
@@ -130,9 +187,16 @@ fn with_bridge<T>(action: impl FnOnce(&mut Bridge) -> T) -> T {
 }
 
 pub(crate) fn receive(request: &Request<String>) {
-    if let Err(error) = with_bridge(|bridge| bridge.receive(request)) {
-        emit(&HostEvent::Error(error));
+    match with_bridge(|bridge| bridge.receive(request)) {
+        Ok(Some(call)) => native(&call),
+        Ok(None) => {}
+        Err(error) => emit(&HostEvent::Error(error)),
     }
+}
+
+/// Answers the call `id` that native code took over.
+pub(crate) fn answer(id: CallId, result: Result<Value, Error>) {
+    with_bridge(|bridge| bridge.answer(id, result));
 }
 
 /// Sends `app.opened` for a URL that opened the running app.
@@ -141,17 +205,38 @@ pub(crate) fn receive(request: &Request<String>) {
     expect(dead_code, reason = "only iOS opens an app with a URL")
 )]
 pub(crate) fn opened(url: &str) {
-    with_bridge(|bridge| {
-        bridge.send(Event {
-            name: OPENED_EVENT,
-            data: json!({ "url": url }),
-        });
-    });
+    event(OPENED_EVENT, json!({ "url": url }));
+}
+
+/// Sends the page an event, now or when it listens.
+#[cfg_attr(
+    not(any(target_os = "ios", test)),
+    expect(dead_code, reason = "only iOS sends events")
+)]
+pub(crate) fn event(name: &'static str, data: Value) {
+    with_bridge(|bridge| bridge.send(Event { name, data }));
+}
+
+#[cfg(target_os = "ios")]
+use crate::apple::ios::push::call as native;
+
+/// The macOS host has no native capabilities yet.
+#[cfg(not(target_os = "ios"))]
+fn native(call: &NativeCall) {
+    let error = Error::new(
+        ErrorKind::Capability,
+        format!("{} has no implementation in the macOS host", call.name),
+        format!("{} is available on iOS for now", call.name),
+    );
+    answer(call.id, Err(error));
 }
 
 /// A new document replaced the page; it receives events once it listens.
 pub(crate) fn load_started() {
-    with_bridge(|bridge| bridge.listening = false);
+    with_bridge(|bridge| {
+        bridge.listening = false;
+        bridge.document += 1;
+    });
 }
 
 /// Reloads after WebKit terminated the page's process, which iOS does to
@@ -170,8 +255,9 @@ pub(crate) fn terminated() {
 }
 
 impl Bridge {
-    /// Refuses messages from frames of other origins, such as a third-party iframe.
-    fn receive(&mut self, request: &Request<String>) -> Result<(), Error> {
+    /// Refuses messages from frames of other origins, such as a third-party
+    /// iframe. Returns the capability call to run natively, if any.
+    fn receive(&mut self, request: &Request<String>) -> Result<Option<NativeCall>, Error> {
         let uri = request.uri().to_string();
         let origin = url_origin(&uri);
         if origin != self.origin {
@@ -196,10 +282,7 @@ impl Bridge {
                 emit(&HostEvent::Report { report });
                 process::exit(0);
             }
-            PageMessage::Call { id, name } => {
-                let outcome = self.call(&name);
-                self.evaluate(&HostMessage::Result { id, outcome });
-            }
+            PageMessage::Call { id, name, args } => return Ok(self.call(id, name, args)),
             PageMessage::Listen => {
                 self.listening = true;
                 for event in mem::take(&mut self.queue) {
@@ -207,18 +290,61 @@ impl Bridge {
                 }
             }
         }
-        Ok(())
+        Ok(None)
     }
 
-    fn call(&mut self, name: &str) -> Outcome {
+    /// Answers `app.launch` and refused calls; hands a capability's call back
+    /// to run natively. Only iOS apps declare capabilities.
+    fn call(&mut self, number: u64, name: String, args: Value) -> Option<NativeCall> {
+        let id = CallId {
+            document: self.document,
+            number,
+        };
         if name == LAUNCH_CALL {
-            return Outcome::Ok(json!(self.launch.take()));
+            let launch = json!(self.launch.take());
+            self.answer(id, Ok(launch));
+            return None;
         }
-        Outcome::Error(Error::new(
-            ErrorKind::Capability,
-            format!("the host has no call named {name:?}"),
-            UNKNOWN_CALL_REMEDY,
-        ))
+        let refused = match Capability::of_call(&name) {
+            Some(capability)
+                if !cfg!(target_os = "ios") || self.capabilities.contains(&capability) =>
+            {
+                return Some(NativeCall { id, name, args });
+            }
+            Some(capability) => Error::new(
+                ErrorKind::Capability,
+                format!(
+                    "{name} needs the {} capability, which the app does not declare",
+                    capability.name()
+                ),
+                format!(
+                    "add \"{}\" to capabilities in [package.metadata.hyperpane.ios] \
+                    and bundle the app again",
+                    capability.name()
+                ),
+            ),
+            None => Error::new(
+                ErrorKind::Capability,
+                format!("the host has no call named {name:?}"),
+                UNKNOWN_CALL_REMEDY,
+            ),
+        };
+        self.answer(id, Err(refused));
+        None
+    }
+
+    fn answer(&self, id: CallId, result: Result<Value, Error>) {
+        if id.document != self.document {
+            return;
+        }
+        let outcome = match result {
+            Ok(value) => Outcome::Ok(value),
+            Err(error) => Outcome::Error(error),
+        };
+        self.evaluate(&HostMessage::Result {
+            id: id.number,
+            outcome,
+        });
     }
 
     /// Delivers `event` now if the page listens, otherwise when it does.
@@ -246,9 +372,10 @@ impl Bridge {
 
 #[cfg(test)]
 mod tests {
-    use super::{Page, attach, load_started, opened, receive, with_bridge};
+    use super::{Page, answer, attach, load_started, opened, receive, with_bridge};
     use crate::{Error, ErrorKind};
     use http::Request;
+    use serde_json::json;
     use std::{cell::RefCell, rc::Rc};
 
     const ORIGIN: &str = "hyperpane://localhost";
@@ -270,7 +397,12 @@ mod tests {
 
     fn attach_recording() -> Recording {
         let recording = Recording::default();
-        attach(Box::new(recording.clone()), ORIGIN.to_owned(), None);
+        attach(
+            Box::new(recording.clone()),
+            ORIGIN.to_owned(),
+            None,
+            Vec::new(),
+        );
         recording
     }
 
@@ -338,7 +470,7 @@ mod tests {
         let recording = attach_recording();
         let refused = with_bridge(|bridge| bridge.receive(&message("https://evil.example/", call)));
         assert_eq!(
-            refused,
+            refused.map(|native| native.is_none()),
             Err(Error::new(
                 ErrorKind::WebView,
                 "refused a message from https://evil.example, \
@@ -349,10 +481,27 @@ mod tests {
         assert!(recording.0.borrow().is_empty());
         let accepted =
             with_bridge(|bridge| bridge.receive(&message("hyperpane://localhost/x", call)));
-        assert_eq!(accepted, Ok(()));
+        assert_eq!(accepted.map(|native| native.is_none()), Ok(true));
         assert_eq!(
             *recording.0.borrow(),
             [r#"window.hyperpane.receive({"type":"result","id":1,"ok":null})"#]
         );
+    }
+
+    #[test]
+    fn answers_reach_only_the_document_that_called() {
+        let call = r#"{"type":"call","id":1,"name":"push.register","args":{}}"#;
+        let token = r#"window.hyperpane.receive({"type":"result","id":1,"ok":{"token":"ab"}})"#;
+        for (reloaded, delivered) in [(false, vec![token]), (true, vec![])] {
+            let recording = attach_recording();
+            let native =
+                with_bridge(|bridge| bridge.receive(&message("hyperpane://localhost/", call)));
+            let native = native.unwrap().expect("push.register runs natively");
+            if reloaded {
+                load_started();
+            }
+            answer(native.id, Ok(json!({ "token": "ab" })));
+            assert_eq!(*recording.0.borrow(), delivered, "reloaded: {reloaded}");
+        }
     }
 }

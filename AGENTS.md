@@ -12,15 +12,17 @@ it does; don't invent scope, features or options beyond the task.
 
 - `crates/hyperpane-shell`: the host. A library (publication checks, asset
   source, loopback listener, bridge, window and web view) and the
-  `hyperpane-host` binary, which runs in a window on macOS and as the
-  executable of an iOS app. `src/macos.rs` runs the macOS window with tao;
-  `src/apple/` holds every Objective-C call, with the iOS app and scene
+  `hyperpane-host` binary, which runs in a window on macOS. On iOS the library
+  exports `main`; the CLI builds it as a static library and links it into each
+  app with that app's entitlements. `src/macos.rs` runs the macOS window with
+  tao; `src/apple/` holds every Objective-C call, with the iOS app and scene
   delegates in `src/apple/ios/`.
 - `crates/hyperpane-cli`: the `hyperpane` binary (`run`, `bundle`, `doctor`,
   `upgrade`).
   It builds the application with fusor and the host with Cargo, assembles iOS
-  bundles and drives the simulator with `xcrun simctl`. Each command is one
-  file in `src/cmd/` holding its arguments, its `run` and its logic; a part
+  bundles, links the host library into them (`cmd/bundle/link.rs`) and drives
+  the simulator with `xcrun simctl`. Each command is one file in `src/cmd/`
+  holding its arguments, its `run` and its logic; a part
   that grows large becomes a child module (`cmd/run/simulator.rs`), and a
   command reuses another's logic from there (`run --ios` calls `bundle`).
   `cmd/mod.rs` declares the commands and the options they share. Outside
@@ -30,8 +32,8 @@ it does; don't invent scope, features or options beyond the task.
 - `tests/consumer`: a separate workspace holding a small fusor application.
   `crates/hyperpane-cli/tests/consumer.rs` runs it through the CLI on macOS and
   in the iOS Simulator.
-- `docs/`: the host's output contract (`consumption.md`) and the iOS bundle
-  (`ios.md`).
+- `docs/`: the host's output contract (`consumption.md`), the iOS bundle
+  (`ios.md`) and the capabilities a page calls (`capabilities.md`).
 - `install.sh` and `.github/workflows/release.yml`: the release archive and its
   installer. `just archive` builds the archive, `just archive-check` installs
   and checks it, and `just upgrade-check` checks `hyperpane upgrade` between two

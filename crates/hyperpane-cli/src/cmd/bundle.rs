@@ -1,3 +1,5 @@
+mod link;
+
 use super::{App, AppOptions};
 use crate::{
     host::{self, HOST_BINARY, IOS_SIMULATOR_TARGET, MINIMUM_IOS},
@@ -6,7 +8,7 @@ use crate::{
 };
 use clap::Args;
 use hyperpane_shell::{
-    BUNDLE_CONFIG, Error, ErrorKind, Publication, RunConfig, Source, read_script,
+    BUNDLE_CONFIG, Capability, Error, ErrorKind, Publication, RunConfig, Source, read_script,
 };
 use std::{
     fs, io,
@@ -20,6 +22,8 @@ const PACKAGE_TYPE: &str = "APPL????";
 const APP_VERSION: &str = "1.0";
 const BUILD_NUMBER: &str = "1";
 const PLIST_INDENT: &str = "  ";
+/// The APNs environment an app without a provisioning profile registers with.
+const APS_ENVIRONMENT: &str = "development";
 
 #[derive(Args)]
 pub(crate) struct Bundle {
@@ -45,28 +49,20 @@ impl Bundle {
     }
 }
 
-/// Builds the host for the iOS Simulator and assembles `<name>.app` in `out`
-/// from `dist`, the directory `fusor build` wrote, replacing an app that
-/// hyperpane assembled there before.
+/// Assembles `<name>.app` in `out` from `dist`, the directory `fusor build`
+/// wrote, replacing an app that hyperpane assembled there before, and links the
+/// host for the iOS Simulator into it.
 pub(super) fn ios(dist: &Path, app: &App, out: &Path) -> Result<PathBuf, Error> {
     Publication::open(dist)?;
     validate(app)?;
     validate_out(dist, out)?;
-    let config = RunConfig {
-        source: Source::Publication(BUNDLE_PUBLICATION.into()),
-        name: app.name.clone(),
-        scripts: app
-            .scripts
-            .iter()
-            .map(|path| read_script(path))
-            .collect::<Result<_, _>>()?,
-    };
-    let host = host::locate(app.host_binary.as_deref(), IOS_SIMULATOR_TARGET)?;
+    let config = run_config(app)?;
+    let library = host::library(app.host_binary.as_deref(), IOS_SIMULATOR_TARGET)?;
     let info = info_plist(app, &simulator_sdk_version()?);
     let bundle = out.join(format!("{}.app", app.name));
     let assembling = report::step(&format!("Assembling {}.app", app.name));
     remove_previous(&bundle)?;
-    write_bundle(&bundle, &host, &info, &config, dist).map_err(|error| {
+    write_bundle(&bundle, &info, &config, dist).map_err(|error| {
         Error::new(
             ErrorKind::Bundle,
             format!("cannot write {}: {error}", bundle.display()),
@@ -74,18 +70,29 @@ pub(super) fn ios(dist: &Path, app: &App, out: &Path) -> Result<PathBuf, Error> 
         )
     })?;
     assembling.done(&format!("Assembled {}.app", app.name));
+    let linking = report::step(&format!("Linking {HOST_BINARY} for {IOS_SIMULATOR_TARGET}"));
+    let entitlements = entitlements(&app.bundle_id, &app.ios.capabilities);
+    link::link(&library, &entitlements, &bundle.join(HOST_BINARY))?;
+    linking.done(&format!("Linked {HOST_BINARY}"));
     Ok(bundle)
 }
 
-fn write_bundle(
-    bundle: &Path,
-    host: &Path,
-    info: &str,
-    config: &RunConfig,
-    dist: &Path,
-) -> io::Result<()> {
+/// What the bundle's `hyperpane.json` holds.
+fn run_config(app: &App) -> Result<RunConfig, Error> {
+    Ok(RunConfig {
+        source: Source::Publication(BUNDLE_PUBLICATION.into()),
+        name: app.name.clone(),
+        scripts: app
+            .scripts
+            .iter()
+            .map(|path| read_script(path))
+            .collect::<Result<_, _>>()?,
+        capabilities: app.ios.capabilities.clone(),
+    })
+}
+
+fn write_bundle(bundle: &Path, info: &str, config: &RunConfig, dist: &Path) -> io::Result<()> {
     fs::create_dir_all(bundle)?;
-    fs::copy(host, bundle.join(HOST_BINARY))?;
     fs::write(bundle.join("Info.plist"), info)?;
     fs::write(bundle.join("PkgInfo"), PACKAGE_TYPE)?;
     fs::write(
@@ -204,7 +211,31 @@ fn info_plist(app: &App, sdk_version: &str) -> String {
         })
 }
 
-/// A value in the part of `Info.plist` that the application declares.
+const ENTITLEMENTS_PLIST: &str = include_str!("bundle/entitlements.plist");
+
+/// What the simulator grants the app: the keys Xcode adds from the simulator
+/// SDK's `Entitlements.plist` when there is no team, and one per capability.
+fn entitlements(bundle_id: &str, capabilities: &[Capability]) -> String {
+    let mut entries = vec![
+        (
+            "application-identifier",
+            PlistValue::String(bundle_id.into()),
+        ),
+        (
+            "keychain-access-groups",
+            PlistValue::Array(vec![PlistValue::String(bundle_id.into())]),
+        ),
+    ];
+    entries.extend(capabilities.iter().map(|capability| match capability {
+        Capability::Push => (
+            "aps-environment",
+            PlistValue::String(APS_ENVIRONMENT.into()),
+        ),
+    }));
+    ENTITLEMENTS_PLIST.replace("{{entitlements}}", &plist_entries(&entries, 1))
+}
+
+/// A value in the part of a plist that hyperpane generates.
 enum PlistValue {
     String(String),
     Array(Vec<PlistValue>),
@@ -279,11 +310,25 @@ fn copy_directory(from: &Path, to: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{declared_keys, plist_entries};
-    use crate::project::declaration;
-    use hyperpane_shell::{Error, ErrorKind};
-    use serde_json::json;
+    use super::{App, declared_keys, entitlements, plist_entries, run_config};
+    use crate::project::{Declaration, declaration};
+    use hyperpane_shell::{Capability, Error, ErrorKind};
+    use serde_json::{Value, json};
     use std::path::Path;
+
+    /// The `Info.plist` entries and the `hyperpane.json` capabilities.
+    fn bundle_keys(declared: Declaration) -> (String, Value) {
+        let app = App {
+            name: "Orders".into(),
+            bundle_id: "com.example.orders".into(),
+            scripts: Vec::new(),
+            host_binary: None,
+            ios: declared.ios,
+        };
+        let config = serde_json::to_value(run_config(&app).unwrap()).unwrap();
+        let keys = plist_entries(&declared_keys(&app.ios), 1);
+        (keys, config["capabilities"].clone())
+    }
 
     #[test]
     fn hyperpane_metadata_maps_to_bundle_keys() {
@@ -291,6 +336,7 @@ mod tests {
             "name": "Orders",
             "bundle-id": "com.example.orders",
             "ios": {
+                "capabilities": ["push"],
                 "url-schemes": ["orders"],
                 "usage": { "location": "Shows the stores near you.", "camera": "Scans receipts." },
             },
@@ -318,14 +364,47 @@ mod tests {
             "correct it as docs/ios.md describes under \"Declaring the app\"",
         );
         let contacts = json!({ "ios": { "usage": { "contacts": "Finds your friends." } } });
+        let unknown_capability = Error::new(
+            ErrorKind::Configuration,
+            "[package.metadata.hyperpane] in /orders/Cargo.toml declares the unknown \
+                capability \"camera\"",
+            "declare only these in ios.capabilities: push",
+        );
+        let camera = json!({ "ios": { "capabilities": ["camera"] } });
         for (metadata, expected) in [
-            (None, Ok("")),
-            (Some(orders), Ok(orders_keys)),
+            (None, Ok(("", json!([])))),
+            (Some(orders), Ok((orders_keys, json!(["push"])))),
             (Some(contacts), Err(unknown_usage)),
+            (Some(camera), Err(unknown_capability)),
         ] {
-            let keys = declaration(Path::new("/orders/Cargo.toml"), metadata)
-                .map(|declared| plist_entries(&declared_keys(&declared.ios), 1));
-            assert_eq!(keys, expected.map(str::to_owned));
+            let bundle = declaration(Path::new("/orders/Cargo.toml"), metadata).map(bundle_keys);
+            let expected = expected.map(|(keys, capabilities)| (keys.to_owned(), capabilities));
+            assert_eq!(bundle, expected);
+        }
+    }
+
+    #[test]
+    fn entitlements_follow_declared_capabilities() {
+        let base = concat!(
+            "  <key>application-identifier</key>\n",
+            "  <string>com.example.orders</string>\n",
+            "  <key>keychain-access-groups</key>\n",
+            "  <array>\n",
+            "    <string>com.example.orders</string>\n",
+            "  </array>\n",
+        );
+        let push = "  <key>aps-environment</key>\n  <string>development</string>\n";
+        for (capabilities, entries) in [
+            (vec![], base.to_owned()),
+            (vec![Capability::Push], base.to_owned() + push),
+        ] {
+            let expected = format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+                <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
+                \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+                <plist version=\"1.0\">\n<dict>\n{entries}</dict>\n</plist>\n"
+            );
+            assert_eq!(entitlements("com.example.orders", &capabilities), expected);
         }
     }
 }
