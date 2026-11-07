@@ -87,6 +87,7 @@ hyperpane run --ios --name "My App" --bundle-id com.example.myapp
 hyperpane run --dist dist             # skip the build and show what fusor already wrote
 hyperpane run --url http://127.0.0.1:4173/   # a running `fusor dev`
 hyperpane bundle --ios --out build    # assemble the app without launching it
+hyperpane bundle --ios --device --ipa --out build   # a signed device app and its IPA
 hyperpane doctor
 ```
 
@@ -132,7 +133,7 @@ hyperpane is v0.1 and experimental. Until 1.0, each minor release may change the
 | macOS window | CI gate |
 | iPhone Simulator | CI gate, Xcode 27.1 |
 | iPad Simulator | Manual runs |
-| iPhone and iPad devices | Not yet: signing, provisioning and TestFlight come next |
+| iPhone and iPad devices | Bundles and IPAs, signed ad hoc and checked locally; signing with a team's identity and profile is not verified, and installing and TestFlight are not built yet |
 | `fusor dev` in a window | macOS only |
 | Threaded worker pools | Manual runs on macOS and in the iPhone Simulator |
 | Push notifications | iPhone Simulator: token and foreground delivery in CI; permission, banners and opening a notification by hand ([capabilities](docs/capabilities.md)) |
@@ -140,7 +141,7 @@ hyperpane is v0.1 and experimental. Until 1.0, each minor release may change the
 
 **Not supported yet:**
 
-- Device builds, signing, App Store delivery and the widget extension. The simulator bundle is unsigned.
+- Installing on a device, App Store delivery and the widget extension. The simulator bundle is unsigned.
 - `window.open` on iOS: wry 0.57 handles new-window requests only on macOS. Links with `target="_blank"` work on both platforms.
 - Native features through the bridge beyond push notifications on iOS: menus, file dialogs, clipboard, the keychain, and notifications on macOS.
 - A stated oldest iOS. hyperpane declares iOS 17.0 because fusor doesn't state the oldest WebKit it supports ([fusor#66](https://github.com/fusor-rs/fusor/issues/66)); only iOS 27 simulators are tested.

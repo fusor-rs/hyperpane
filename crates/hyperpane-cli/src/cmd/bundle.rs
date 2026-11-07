@@ -1,8 +1,11 @@
+mod assets;
+mod ipa;
 mod link;
+mod sign;
 
 use super::{App, AppOptions};
 use crate::{
-    host::{self, HOST_BINARY, IOS_SIMULATOR_TARGET, MINIMUM_IOS},
+    host::{self, HOST_BINARY, IOS_DEVICE_TARGET, IOS_SIMULATOR_TARGET, MINIMUM_IOS},
     project::{IosDeclaration, Project},
     report, tool,
 };
@@ -10,18 +13,31 @@ use clap::Args;
 use hyperpane_shell::{
     BUNDLE_CONFIG, Capability, Error, ErrorKind, Publication, RunConfig, Source, read_script,
 };
+use sign::Signing;
 use std::{
     fs, io,
     path::{Path, PathBuf},
     process::Command,
 };
+use tempfile::TempDir;
 
 /// Where the host finds the publication, relative to the bundle.
 const BUNDLE_PUBLICATION: &str = "publication";
+const INFO_PLIST_FILE: &str = "Info.plist";
 const PACKAGE_TYPE: &str = "APPL????";
 const APP_VERSION: &str = "1.0";
 const BUILD_NUMBER: &str = "1";
 const PLIST_INDENT: &str = "  ";
+const PRIVACY_MANIFEST_FILE: &str = "PrivacyInfo.xcprivacy";
+/// The reasons for the APIs Rust's standard library calls that Apple requires
+/// a reason for: file timestamps and the system boot time.
+const PRIVACY_MANIFEST: &str = include_str!("bundle/PrivacyInfo.xcprivacy");
+const ENTITLEMENTS_FILE: &str = "entitlements.plist";
+pub(super) const DEVICE_SDK: &str = "iphoneos";
+const SDK_REMEDY: &str = "install Xcode with the iOS platform; `hyperpane doctor` checks the setup";
+const OUT_REMEDY: &str = "check that the output directory is writable and has free space";
+const OCCUPIED_REMEDY: &str = "choose another --out directory or --name";
+const SCRATCH_REMEDY: &str = "check that the system's temporary directory is writable";
 /// The APNs environment an app without a provisioning profile registers with.
 const APS_ENVIRONMENT: &str = "development";
 
@@ -29,9 +45,17 @@ const APS_ENVIRONMENT: &str = "development";
 pub(crate) struct Bundle {
     #[command(flatten)]
     project: Project,
-    /// Bundle for the iOS Simulator
+    /// Bundle for iOS: the iOS Simulator, or devices with --device
     #[arg(long, required = true)]
     ios: bool,
+    /// Bundle for iPhone and iPad devices, signed with --identity
+    #[arg(long)]
+    device: bool,
+    #[command(flatten)]
+    signing: Signing,
+    /// Also package the device bundle as <name>.ipa, for distribution
+    #[arg(long, requires = "device")]
+    ipa: bool,
     /// The directory that receives <name>.app
     #[arg(long)]
     out: PathBuf,
@@ -41,39 +65,105 @@ pub(crate) struct Bundle {
 
 impl Bundle {
     pub(super) fn run(self) -> Result<(), Error> {
-        report::banner("iOS Simulator bundle");
+        let platform = if self.device {
+            IosPlatform::Device(self.signing)
+        } else {
+            IosPlatform::Simulator
+        };
+        report::banner(&format!("{} bundle", platform.description()));
         let (dist, declaration) = self.project.built()?;
-        let bundle = ios(&dist, &self.app.declared(declaration), &self.out)?;
+        let app = self.app.declared(declaration);
+        let bundle = ios(&dist, &app, &platform, &self.out)?;
         report::field("Bundle", &bundle.display().to_string());
+        if self.ipa {
+            let packaging = report::step(&format!("Packaging {}.ipa", app.name));
+            let ipa = ipa::package(&bundle)?;
+            packaging.done(&format!("Packaged {}.ipa", app.name));
+            report::field("IPA", &ipa.display().to_string());
+        }
         Ok(())
     }
 }
 
+/// Where an iOS bundle runs.
+pub(super) enum IosPlatform {
+    Simulator,
+    /// iPhones and iPads, which run only signed apps.
+    Device(Signing),
+}
+
+impl IosPlatform {
+    fn description(&self) -> &'static str {
+        match self {
+            Self::Simulator => "iOS Simulator",
+            Self::Device(_) => "iOS device",
+        }
+    }
+
+    /// The SDK, whose name is also the platform's in `DTPlatformName` and for
+    /// actool.
+    fn sdk(&self) -> &'static str {
+        match self {
+            Self::Simulator => "iphonesimulator",
+            Self::Device(_) => DEVICE_SDK,
+        }
+    }
+
+    /// `CFBundleSupportedPlatforms`
+    fn supported_platform(&self) -> &'static str {
+        match self {
+            Self::Simulator => "iPhoneSimulator",
+            Self::Device(_) => "iPhoneOS",
+        }
+    }
+
+    fn rust_target(&self) -> &'static str {
+        match self {
+            Self::Simulator => IOS_SIMULATOR_TARGET,
+            Self::Device(_) => IOS_DEVICE_TARGET,
+        }
+    }
+}
+
 /// Assembles `<name>.app` in `out` from `dist`, the directory `fusor build`
-/// wrote, replacing an app that hyperpane assembled there before, and links the
-/// host for the iOS Simulator into it.
-pub(super) fn ios(dist: &Path, app: &App, out: &Path) -> Result<PathBuf, Error> {
+/// wrote, replacing an app that hyperpane assembled there before, links the
+/// host for `platform` into it and, for a device, signs it. Returns the
+/// bundle's absolute path.
+pub(super) fn ios(
+    dist: &Path,
+    app: &App,
+    platform: &IosPlatform,
+    out: &Path,
+) -> Result<PathBuf, Error> {
     Publication::open(dist)?;
     validate(app)?;
-    validate_out(dist, out)?;
+    let out = validate_out(dist, out)?;
     let config = run_config(app)?;
-    let library = host::library(app.host_binary.as_deref(), IOS_SIMULATOR_TARGET)?;
-    let info = info_plist(app, &simulator_sdk_version()?);
+    let target = platform.rust_target();
+    let library = host::library(app.host_binary.as_deref(), target)?;
+    let info = info_plist(app, platform, &Sdk::installed(platform)?);
     let bundle = out.join(format!("{}.app", app.name));
     let assembling = report::step(&format!("Assembling {}.app", app.name));
-    remove_previous(&bundle)?;
+    remove_previous(&bundle, || Ok(bundle.join(BUNDLE_CONFIG).is_file()))?;
     write_bundle(&bundle, &info, &config, dist).map_err(|error| {
         Error::new(
             ErrorKind::Bundle,
             format!("cannot write {}: {error}", bundle.display()),
-            "check that the output directory is writable and has free space",
+            OUT_REMEDY,
         )
     })?;
+    assets::compile(&bundle, &app.ios, platform.sdk())?;
     assembling.done(&format!("Assembled {}.app", app.name));
-    let linking = report::step(&format!("Linking {HOST_BINARY} for {IOS_SIMULATOR_TARGET}"));
-    let entitlements = entitlements(&app.bundle_id, &app.ios.capabilities);
-    link::link(&library, &entitlements, &bundle.join(HOST_BINARY))?;
+    let linking = report::step(&format!("Linking {HOST_BINARY} for {target}"));
+    let scratch = scratch()?;
+    let entitlements = write_entitlements(scratch.path(), app)?;
+    link::link(&library, platform, &entitlements, &bundle.join(HOST_BINARY))?;
     linking.done(&format!("Linked {HOST_BINARY}"));
+    if let IosPlatform::Device(signing) = platform {
+        let signing_step = report::step(&format!("Signing {}.app", app.name));
+        sign::sign(&bundle, signing, &entitlements)?;
+        signing_step.done(&format!("Signed {}.app", app.name));
+    }
     Ok(bundle)
 }
 
@@ -93,8 +183,9 @@ fn run_config(app: &App) -> Result<RunConfig, Error> {
 
 fn write_bundle(bundle: &Path, info: &str, config: &RunConfig, dist: &Path) -> io::Result<()> {
     fs::create_dir_all(bundle)?;
-    fs::write(bundle.join("Info.plist"), info)?;
+    fs::write(bundle.join(INFO_PLIST_FILE), info)?;
     fs::write(bundle.join("PkgInfo"), PACKAGE_TYPE)?;
+    fs::write(bundle.join(PRIVACY_MANIFEST_FILE), PRIVACY_MANIFEST)?;
     fs::write(
         bundle.join(BUNDLE_CONFIG),
         serde_json::to_vec_pretty(config)?,
@@ -128,8 +219,8 @@ fn validate(app: &App) -> Result<(), Error> {
 }
 
 /// The bundle copies `dist`, so a bundle written inside it would copy itself
-/// without end.
-fn validate_out(dist: &Path, out: &Path) -> Result<(), Error> {
+/// without end. Returns `out` as an absolute path.
+fn validate_out(dist: &Path, out: &Path) -> Result<PathBuf, Error> {
     let resolve = |path: &Path| {
         fs::create_dir_all(path)
             .and_then(|()| path.canonicalize())
@@ -141,8 +232,9 @@ fn validate_out(dist: &Path, out: &Path) -> Result<(), Error> {
                 )
             })
     };
-    if !resolve(out)?.starts_with(resolve(dist)?) {
-        return Ok(());
+    let resolved = resolve(out)?;
+    if !resolved.starts_with(resolve(dist)?) {
+        return Ok(resolved);
     }
     Err(Error::new(
         ErrorKind::Bundle,
@@ -155,44 +247,133 @@ fn validate_out(dist: &Path, out: &Path) -> Result<(), Error> {
     ))
 }
 
-fn remove_previous(bundle: &Path) -> Result<(), Error> {
-    if !bundle.exists() {
+/// Removes the bundle or IPA at `path` if `written_by_hyperpane` says that
+/// hyperpane wrote it, and refuses to remove anything else.
+fn remove_previous(
+    path: &Path,
+    written_by_hyperpane: impl FnOnce() -> Result<bool, Error>,
+) -> Result<(), Error> {
+    if !path.exists() {
         return Ok(());
     }
-    if !bundle.join(BUNDLE_CONFIG).is_file() {
+    if !written_by_hyperpane()? {
         return Err(Error::new(
             ErrorKind::Bundle,
-            format!(
-                "{} exists and was not assembled by hyperpane",
-                bundle.display()
-            ),
-            "choose another --out directory or --name",
+            format!("{} exists and was not written by hyperpane", path.display()),
+            OCCUPIED_REMEDY,
         ));
     }
-    fs::remove_dir_all(bundle).map_err(|error| {
+    let removed = if path.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
+    removed.map_err(|error| {
         Error::new(
             ErrorKind::Bundle,
-            format!("cannot replace {}: {error}", bundle.display()),
+            format!("cannot replace {}: {error}", path.display()),
             "remove it and try again",
         )
     })
 }
 
-fn simulator_sdk_version() -> Result<String, Error> {
-    let version = tool::capture(
-        Command::new("xcrun").args(["--sdk", "iphonesimulator", "--show-sdk-version"]),
-        ErrorKind::Toolchain,
-        "install Xcode with the iOS platform; `hyperpane doctor` checks the setup",
-    )?;
-    Ok(version.trim().to_owned())
+fn scratch() -> Result<TempDir, Error> {
+    tempfile::tempdir().map_err(|error| {
+        Error::new(
+            ErrorKind::Bundle,
+            format!("cannot create a temporary directory: {error}"),
+            SCRATCH_REMEDY,
+        )
+    })
 }
 
-/// `UILaunchScreen` must be present, even empty, or iOS shows the app in a
-/// 320 by 480 point compatibility window.
+/// Writes the app's entitlements into `directory`, where the link and
+/// codesign read them.
+fn write_entitlements(directory: &Path, app: &App) -> Result<PathBuf, Error> {
+    let path = directory.join(ENTITLEMENTS_FILE);
+    fs::write(&path, entitlements(&app.bundle_id, &app.ios.capabilities)).map_err(|error| {
+        Error::new(
+            ErrorKind::Bundle,
+            format!("cannot write {}: {error}", path.display()),
+            SCRATCH_REMEDY,
+        )
+    })?;
+    Ok(path)
+}
+
+/// The SDK and the Xcode a bundle is built with, which Xcode records in the
+/// `DT*` keys of `Info.plist` and App Store Connect checks.
+struct Sdk {
+    version: String,
+    build: String,
+    /// Xcode's version as `DTXcode` holds it: `2710` for Xcode 27.1.
+    xcode: String,
+    xcode_build: String,
+}
+
+impl Sdk {
+    fn installed(platform: &IosPlatform) -> Result<Self, Error> {
+        let show = |option: &str| {
+            tool::capture(
+                Command::new("xcrun").args(["--sdk", platform.sdk(), option]),
+                ErrorKind::Toolchain,
+                SDK_REMEDY,
+            )
+        };
+        let version = show("--show-sdk-version")?;
+        let build = show("--show-sdk-build-version")?;
+        let xcodebuild = tool::capture(
+            Command::new("xcodebuild").arg("-version"),
+            ErrorKind::Toolchain,
+            SDK_REMEDY,
+        )?;
+        Self::read(&version, &build, &xcodebuild)
+    }
+
+    /// From what `xcrun --show-sdk-version`, `xcrun --show-sdk-build-version`
+    /// and `xcodebuild -version` print.
+    fn read(version: &str, build: &str, xcodebuild: &str) -> Result<Self, Error> {
+        let mut lines = xcodebuild.lines();
+        let xcode = lines
+            .next()
+            .and_then(|line| line.strip_prefix("Xcode "))
+            .and_then(xcode_number);
+        let xcode_build = lines
+            .next()
+            .and_then(|line| line.strip_prefix("Build version "));
+        let (Some(xcode), Some(xcode_build)) = (xcode, xcode_build) else {
+            return Err(Error::new(
+                ErrorKind::Toolchain,
+                format!("cannot read Xcode's version from {xcodebuild:?}"),
+                SDK_REMEDY,
+            ));
+        };
+        Ok(Self {
+            version: version.trim().to_owned(),
+            build: build.trim().to_owned(),
+            xcode,
+            xcode_build: xcode_build.trim().to_owned(),
+        })
+    }
+}
+
+/// Two digits of the major version, then one each of the minor and the patch:
+/// `27.1` is `2710`.
+fn xcode_number(version: &str) -> Option<String> {
+    let parts: Result<Vec<u32>, _> = version.trim().split('.').map(str::parse).collect();
+    match parts.as_deref() {
+        Ok([major]) => Some(format!("{major:02}00")),
+        Ok([major, minor]) => Some(format!("{major:02}{minor}0")),
+        Ok([major, minor, patch]) => Some(format!("{major:02}{minor}{patch}")),
+        _ => None,
+    }
+}
+
 const INFO_PLIST: &str = include_str!("bundle/Info.plist");
 
-fn info_plist(app: &App, sdk_version: &str) -> String {
+fn info_plist(app: &App, platform: &IosPlatform, sdk: &Sdk) -> String {
     let name = escape_xml(&app.name);
+    let launch_screen = plist_value(&launch_screen(&app.ios), 1);
     let declared = plist_entries(&declared_keys(&app.ios), 1);
     let values = [
         ("{{bundle_id}}", app.bundle_id.as_str()),
@@ -201,7 +382,13 @@ fn info_plist(app: &App, sdk_version: &str) -> String {
         ("{{app_version}}", APP_VERSION),
         ("{{build_number}}", BUILD_NUMBER),
         ("{{minimum_ios}}", MINIMUM_IOS),
-        ("{{sdk_version}}", sdk_version),
+        ("{{supported_platform}}", platform.supported_platform()),
+        ("{{sdk}}", platform.sdk()),
+        ("{{sdk_version}}", &sdk.version),
+        ("{{sdk_build}}", &sdk.build),
+        ("{{xcode}}", &sdk.xcode),
+        ("{{xcode_build}}", &sdk.xcode_build),
+        ("{{launch_screen}}", &launch_screen),
         ("{{declared}}", &declared),
     ];
     values
@@ -240,6 +427,17 @@ enum PlistValue {
     String(String),
     Array(Vec<PlistValue>),
     Dict(Vec<(&'static str, PlistValue)>),
+}
+
+/// `UILaunchScreen` must be present, even empty, or iOS shows the app in a
+/// 320 by 480 point compatibility window. Empty, it shows the system
+/// background.
+fn launch_screen(ios: &IosDeclaration) -> PlistValue {
+    let color = ios.launch_background.as_ref().map(|_| {
+        let name = PlistValue::String(assets::LAUNCH_BACKGROUND.into());
+        ("UIColorName", name)
+    });
+    PlistValue::Dict(color.into_iter().collect())
 }
 
 /// The URL schemes and usage descriptions from `[package.metadata.hyperpane.ios]`.
@@ -310,7 +508,10 @@ fn copy_directory(from: &Path, to: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{App, declared_keys, entitlements, plist_entries, run_config};
+    use super::{
+        App, IosPlatform, Sdk, Signing, declared_keys, entitlements, info_plist, plist_entries,
+        run_config,
+    };
     use crate::project::{Declaration, declaration};
     use hyperpane_shell::{Capability, Error, ErrorKind};
     use serde_json::{Value, json};
@@ -405,6 +606,51 @@ mod tests {
                 <plist version=\"1.0\">\n<dict>\n{entries}</dict>\n</plist>\n"
             );
             assert_eq!(entitlements("com.example.orders", &capabilities), expected);
+        }
+    }
+
+    #[test]
+    fn device_info_plist_carries_the_sdk_keys() {
+        let sdk = Sdk::read(
+            "27.1\n",
+            "24A94232\n",
+            "Xcode 27.1\nBuild version 27A9275\n",
+        )
+        .unwrap();
+        let app = App {
+            name: "Orders".into(),
+            bundle_id: "com.example.orders".into(),
+            scripts: Vec::new(),
+            host_binary: None,
+            ios: Declaration::default().ios,
+        };
+        let device = IosPlatform::Device(Signing {
+            identity: "-".into(),
+            profile: None,
+        });
+        for (platform, name, supported) in [
+            (IosPlatform::Simulator, "iphonesimulator", "iPhoneSimulator"),
+            (device, "iphoneos", "iPhoneOS"),
+        ] {
+            let expected = [
+                format!(
+                    "  <key>CFBundleSupportedPlatforms</key>\
+                    <array><string>{supported}</string></array>"
+                ),
+                format!("  <key>DTPlatformName</key><string>{name}</string>"),
+                "  <key>DTPlatformVersion</key><string>27.1</string>".into(),
+                "  <key>DTPlatformBuild</key><string>24A94232</string>".into(),
+                format!("  <key>DTSDKName</key><string>{name}27.1</string>"),
+                "  <key>DTSDKBuild</key><string>24A94232</string>".into(),
+                "  <key>DTXcode</key><string>2710</string>".into(),
+                "  <key>DTXcodeBuild</key><string>27A9275</string>".into(),
+            ];
+            let plist = info_plist(&app, &platform, &sdk);
+            let keys: Vec<_> = plist
+                .lines()
+                .filter(|line| line.contains("<key>DT") || line.contains("SupportedPlatforms"))
+                .collect();
+            assert_eq!(keys, expected);
         }
     }
 }

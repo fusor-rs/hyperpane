@@ -20,6 +20,7 @@ const WRAPPER_SOURCE: &str = "use hyperpane_shell as _;\n";
 /// The line on which rustc prints what a static library must be linked with.
 const NATIVE_LIBRARIES: &str = "note: native-static-libs:";
 pub(crate) const IOS_SIMULATOR_TARGET: &str = "aarch64-apple-ios-sim";
+pub(crate) const IOS_DEVICE_TARGET: &str = "aarch64-apple-ios";
 pub(crate) const MAC_TARGET: &str = if cfg!(target_arch = "aarch64") {
     "aarch64-apple-darwin"
 } else {

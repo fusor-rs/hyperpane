@@ -20,7 +20,7 @@ sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 sudo xcodebuild -license accept
 xcodebuild -downloadPlatform iOS
 rustup target add aarch64-apple-ios-sim aarch64-apple-ios wasm32-unknown-unknown
-rustup toolchain install 1.85 --profile minimal --target aarch64-apple-ios-sim
+rustup toolchain install 1.85 --profile minimal --target aarch64-apple-ios-sim,aarch64-apple-ios
 ```
 
 Then, with fusor checked out next to this repository (below), run `just setup`

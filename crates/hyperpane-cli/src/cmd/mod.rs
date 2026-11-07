@@ -27,8 +27,8 @@ enum Command {
     /// Build the fusor application and show it in a macOS window, or in the iOS
     /// Simulator with --ios
     Run(run::Run),
-    /// Build the fusor application and assemble its iOS Simulator app without
-    /// launching it
+    /// Build the fusor application and assemble its iOS app, for the
+    /// Simulator or with --device for devices, without launching it
     Bundle(bundle::Bundle),
     /// Check the tools that iOS builds need
     Doctor(doctor::Doctor),

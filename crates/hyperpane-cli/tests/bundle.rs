@@ -59,3 +59,45 @@ fn links_the_host_with_entitlement_sections() {
         .collect();
     assert_eq!(sections, ["sectname __entitlements", "sectname __ents_der"]);
 }
+
+#[test]
+fn device_bundle_is_ad_hoc_signed_and_packaged() {
+    let dist = tiny_site();
+    let out = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_hyperpane"))
+        .args([
+            "bundle", "--ios", "--device", "--ipa", "--name", "Signed", "--dist",
+        ])
+        .arg(dist.path())
+        .arg("--out")
+        .arg(out.path())
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let verify = Command::new("codesign")
+        .args(["--verify", "--deep", "--strict"])
+        .arg(out.path().join("Signed.app"))
+        .output()
+        .unwrap();
+    assert!(
+        verify.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verify.stderr)
+    );
+    let listing = Command::new("unzip")
+        .arg("-Z1")
+        .arg(out.path().join("Signed.ipa"))
+        .output()
+        .unwrap();
+    let names = String::from_utf8_lossy(&listing.stdout);
+    assert!(
+        names
+            .lines()
+            .any(|name| name == "Payload/Signed.app/Info.plist"),
+        "{names}"
+    );
+}

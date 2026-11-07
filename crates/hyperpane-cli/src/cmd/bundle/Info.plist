@@ -12,11 +12,16 @@
   <key>LSRequiresIPhoneOS</key><true/>
   <key>MinimumOSVersion</key><string>{{minimum_ios}}</string>
   <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
-  <key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>
-  <key>DTPlatformName</key><string>iphonesimulator</string>
-  <key>DTSDKName</key><string>iphonesimulator{{sdk_version}}</string>
-  <key>UILaunchScreen</key><dict/>
-  <key>UIApplicationSceneManifest</key>
+  <key>CFBundleSupportedPlatforms</key><array><string>{{supported_platform}}</string></array>
+  <key>DTPlatformName</key><string>{{sdk}}</string>
+  <key>DTPlatformVersion</key><string>{{sdk_version}}</string>
+  <key>DTPlatformBuild</key><string>{{sdk_build}}</string>
+  <key>DTSDKName</key><string>{{sdk}}{{sdk_version}}</string>
+  <key>DTSDKBuild</key><string>{{sdk_build}}</string>
+  <key>DTXcode</key><string>{{xcode}}</string>
+  <key>DTXcodeBuild</key><string>{{xcode_build}}</string>
+  <key>UILaunchScreen</key>
+{{launch_screen}}  <key>UIApplicationSceneManifest</key>
   <dict>
     <key>UIApplicationSupportsMultipleScenes</key><false/>
   </dict>

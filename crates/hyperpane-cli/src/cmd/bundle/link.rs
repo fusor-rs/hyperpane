@@ -1,3 +1,4 @@
+use super::IosPlatform;
 use crate::{
     host::{HostLibrary, MINIMUM_IOS},
     tool,
@@ -14,61 +15,49 @@ use std::{
 const ENTITLEMENT_SECTIONS: [&str; 2] = ["__entitlements", "__ents_der"];
 const LINK_REMEDY: &str = "check swiftc and derq with `hyperpane doctor`; linking the host \
     with entitlements was last verified with Xcode 27.1";
-const SCRATCH_REMEDY: &str = "check that the system's temporary directory is writable";
 
-/// Links `library` into `executable` for the iOS Simulator, with the
-/// `entitlements` plist in the sections the simulator reads, and checks that
-/// both sections are there. `swiftc` links, so that Swift sources can join the
-/// same link.
+/// Links `library` into `executable` for `platform`. `swiftc` links, so that
+/// Swift sources can join the same link. For the simulator, the `entitlements`
+/// plist goes into the sections the simulator reads, and the link is checked
+/// for both; a device reads them from the code signature instead.
 pub(super) fn link(
     library: &HostLibrary,
-    entitlements: &str,
+    platform: &IosPlatform,
+    entitlements: &Path,
     executable: &Path,
 ) -> Result<(), Error> {
-    let scratch = tempfile::tempdir().map_err(|error| {
-        Error::new(
-            ErrorKind::Bundle,
-            format!("cannot create a directory for the entitlements: {error}"),
-            SCRATCH_REMEDY,
-        )
-    })?;
-    let contents = entitlement_files(scratch.path(), entitlements)?;
+    let target = match platform {
+        IosPlatform::Simulator => format!("arm64-apple-ios{MINIMUM_IOS}-simulator"),
+        IosPlatform::Device(_) => format!("arm64-apple-ios{MINIMUM_IOS}"),
+    };
     let mut swiftc = Command::new("xcrun");
     swiftc
-        .args(["--sdk", "iphonesimulator", "swiftc", "-target"])
-        .arg(format!("arm64-apple-ios{MINIMUM_IOS}-simulator"))
+        .args(["--sdk", platform.sdk(), "swiftc", "-target", &target])
         .arg(&library.archive)
-        .args(&library.link_flags);
-    for (section, file) in ENTITLEMENT_SECTIONS.into_iter().zip(&contents) {
+        .args(&library.link_flags)
+        .arg("-o")
+        .arg(executable);
+    let IosPlatform::Simulator = platform else {
+        return tool::capture(&mut swiftc, ErrorKind::Toolchain, LINK_REMEDY).map(drop);
+    };
+    let files = [entitlements.to_path_buf(), der(entitlements)?];
+    for (section, file) in ENTITLEMENT_SECTIONS.into_iter().zip(&files) {
         swiftc
             .args(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT"])
             .args(["-Xlinker", section, "-Xlinker"])
             .arg(file);
     }
-    tool::capture(
-        swiftc.arg("-o").arg(executable),
-        ErrorKind::Toolchain,
-        LINK_REMEDY,
-    )?;
+    tool::capture(&mut swiftc, ErrorKind::Toolchain, LINK_REMEDY)?;
     check_sections(executable)
 }
 
-/// Writes `entitlements` into `directory` as a plist and as DER, in the order
-/// of [`ENTITLEMENT_SECTIONS`].
-fn entitlement_files(directory: &Path, entitlements: &str) -> Result<[PathBuf; 2], Error> {
-    let plist = directory.join("entitlements.plist");
-    let der = directory.join("entitlements.der");
-    fs::write(&plist, entitlements).map_err(|error| {
-        Error::new(
-            ErrorKind::Bundle,
-            format!("cannot write {}: {error}", plist.display()),
-            SCRATCH_REMEDY,
-        )
-    })?;
+/// Writes the `entitlements` plist as DER beside it.
+fn der(entitlements: &Path) -> Result<PathBuf, Error> {
+    let der = entitlements.with_extension("der");
     tool::capture(
         Command::new("xcrun")
             .args(["derq", "query", "-f", "xml", "-i"])
-            .arg(&plist)
+            .arg(entitlements)
             .arg("-o")
             .arg(&der)
             .arg("--raw"),
@@ -82,7 +71,7 @@ fn entitlement_files(directory: &Path, entitlements: &str) -> Result<[PathBuf; 2
             LINK_REMEDY,
         ));
     }
-    Ok([plist, der])
+    Ok(der)
 }
 
 fn check_sections(executable: &Path) -> Result<(), Error> {

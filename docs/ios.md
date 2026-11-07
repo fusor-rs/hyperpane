@@ -2,10 +2,11 @@
 
 `hyperpane run --ios` and `hyperpane bundle --ios --out <dir>` build a fusor
 application with `fusor build` and turn its output into an iOS app for the
-simulator. `--manifest-path` names the application; `--dist` skips the build
-and uses a directory fusor already wrote. There
-is no Xcode project: the CLI assembles the bundle itself, and the simulator
-installs and runs it unsigned.
+simulator; `bundle --ios --device` builds one for iPhones and iPads
+([Devices](#devices)). `--manifest-path` names the application; `--dist` skips
+the build and uses a directory fusor already wrote. There is no Xcode project:
+the CLI assembles the bundle itself, and the simulator installs and runs it
+unsigned.
 
 ## Declaring the app
 
@@ -20,6 +21,8 @@ bundle-id = "com.example.orders"
 [package.metadata.hyperpane.ios]
 capabilities = ["push"]
 url-schemes = ["orders"]
+icon = "icon.png"
+launch-background = "#DF5036"
 
 [package.metadata.hyperpane.ios.usage]
 location = "Shows the stores near you."
@@ -32,6 +35,8 @@ location = "Shows the stores near you."
 | `ios.capabilities` | none | The native capabilities the page calls, and their entitlements; see [capabilities.md](capabilities.md). |
 | `ios.url-schemes` | none | `CFBundleURLTypes`: URLs with these schemes open the app. |
 | `ios.usage` | none | One usage description per key, which iOS shows when it asks the person for access (table below). |
+| `ios.icon` | none | The app icon: one 1024 by 1024 pixel PNG, relative to `Cargo.toml`. Without one, iOS shows a blank icon. |
+| `ios.launch-background` | none | The color iOS shows while the app launches, written `#RRGGBB`. Without one, the launch screen shows the system background. |
 
 | `ios.usage` key | Info.plist key |
 | --- | --- |
@@ -69,15 +74,18 @@ The frameworks and system libraries the link needs are the words of rustc's
 `note: native-static-libs:` line, which the CLI keeps in a `.link` file beside
 the library.
 
-Release archives ship the library as
+For devices the target is `aarch64-apple-ios`.
+
+Release archives ship the simulator library as
 `hosts/aarch64-apple-ios-sim/libhyperpane_host.a` with
 `libhyperpane_host.link`, and the CLI links that one. A CLI built from a
 checkout builds the library from that checkout. One installed from crates.io
-generates a crate in `~/.hyperpane/cache/<version>/aarch64-apple-ios-sim/`
-that depends on the `hyperpane-shell` crate of its own version, builds it the
-same way once, and keeps the two files there. `--host-binary <path>` replaces
-all of these with a library you built: for iOS it names the `.a`, with its
-link flags in the `.link` file beside it.
+generates a crate in `~/.hyperpane/cache/<version>/<target>/` that depends on
+the `hyperpane-shell` crate of its own version, builds it the same way once,
+and keeps the two files there; a CLI from a release archive does the same for
+devices, whose library the archive does not ship. `--host-binary <path>`
+replaces all of these with a library you built: for iOS it names the `.a`,
+with its link flags in the `.link` file beside it.
 
 On macOS the host is an ordinary Rust program. On iOS its exported `main`
 reads `hyperpane.json` and opens the publication, then calls
@@ -103,11 +111,32 @@ xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator \
 ```
 
 The simulator reads an app's entitlements from those two sections, which is
-what Xcode writes for a simulator build; Apple documents neither.
+what Xcode writes for a simulator build; Apple documents neither. For a device,
+the link uses `--sdk iphoneos` and `-target arm64-apple-ios17.0` and adds no
+sections: a device reads entitlements from the code signature.
 `entitlements.der` comes from `derq query -f xml -i entitlements.plist -o
 entitlements.der --raw`. After linking, the CLI checks with `otool -l` that both
 sections are there. This step was last verified with Xcode 27.1; `hyperpane
 doctor` checks that `swiftc` and `derq` are installed.
+
+### The icon and the launch background
+
+When the app declares `ios.icon` or `ios.launch-background`, the CLI writes an
+asset catalog with an `AppIcon` icon set and a `LaunchBackground` color, and
+compiles it into the bundle:
+
+```sh
+xcrun actool --compile <name>.app --platform iphonesimulator \
+  --minimum-deployment-target 17.0 --target-device iphone --target-device ipad \
+  --app-icon AppIcon --output-partial-info-plist partial.plist Assets.xcassets
+```
+
+with `--platform iphoneos` for a device. actool writes `Assets.car` and two
+small icon files into the bundle, and the `Info.plist` keys for the icon into
+`partial.plist`, which the CLI merges into the bundle's `Info.plist` with
+`/usr/libexec/PlistBuddy -c "Merge partial.plist"`. The CLI checks that
+`partial.plist` declares `CFBundleIcons`. This step was last verified with
+Xcode 27.1.
 
 ### Entitlements
 
@@ -117,16 +146,31 @@ doctor` checks that `swiftc` and `derq` are installed.
 | `keychain-access-groups` | an array holding the bundle identifier | Always, likewise. |
 | `aps-environment` | `development` | With the `push` capability. |
 
+The same entitlements go into a device bundle's signature. A device accepts
+them only as the provisioning profile allows, which on a device means the team
+prefix in `application-identifier` and `keychain-access-groups`; that is not
+verified yet ([Devices](#devices)).
+
 ## The bundle
 
 ```text
 <name>.app/
-├── hyperpane-host     the host library, linked for aarch64-apple-ios-sim
+├── hyperpane-host            the host library, linked for aarch64-apple-ios-sim or aarch64-apple-ios
 ├── Info.plist
-├── PkgInfo            APPL????
-├── hyperpane.json     the run configuration
-└── publication/       a copy of the fusor publication, manifests included
+├── PkgInfo                   APPL????
+├── PrivacyInfo.xcprivacy     the privacy manifest
+├── hyperpane.json            the run configuration
+├── publication/              a copy of the fusor publication, manifests included
+├── Assets.car                with an icon or a launch background, and AppIcon*.png beside it
+├── embedded.mobileprovision  a device bundle with --profile
+└── _CodeSignature/           a device bundle
 ```
+
+`PrivacyInfo.xcprivacy` declares why the app calls the APIs that Apple
+requires a reason for and that Rust's standard library calls: file timestamps
+(`C617.1`, files inside the app's container) and the system boot time
+(`35F9.1`, measuring elapsed time). The application's own data collection and
+tracking are not declared.
 
 `hyperpane.json` holds the host's run configuration. The publication path in
 it is relative and resolves against the bundle; scripts given with `--script`
@@ -157,12 +201,38 @@ are stored inline, and `capabilities` are the declared ones:
 | `LSRequiresIPhoneOS` | true | An iOS app. |
 | `MinimumOSVersion` | `17.0` | The same release the host is compiled for. fusor states no oldest WebKit ([fusor#66](https://github.com/fusor-rs/fusor/issues/66)); only iOS 27 simulators are tested. |
 | `UIDeviceFamily` | 1, 2 | iPhone and iPad. |
-| `CFBundleSupportedPlatforms`, `DTPlatformName` | `iPhoneSimulator`, `iphonesimulator` | A simulator build. |
-| `DTSDKName` | `iphonesimulator` and the SDK version from `xcrun --sdk iphonesimulator --show-sdk-version` | The SDK the bundle was assembled with. |
-| `UILaunchScreen` | an empty dictionary | Without a launch screen iOS runs the app in a 320 by 480 point compatibility window. An empty one shows the system background and gives the app the whole screen. |
+| `CFBundleSupportedPlatforms`, `DTPlatformName` | `iPhoneSimulator`, `iphonesimulator`; `iPhoneOS`, `iphoneos` for a device | The platform the bundle was built for. |
+| `DTSDKName`, `DTPlatformVersion` | the platform name and the SDK version, such as `iphoneos27.1`; the SDK version, from `xcrun --sdk <sdk> --show-sdk-version` | The SDK the bundle was assembled with, which App Store Connect checks. |
+| `DTSDKBuild`, `DTPlatformBuild` | the SDK build, from `xcrun --sdk <sdk> --show-sdk-build-version` | Likewise. |
+| `DTXcode`, `DTXcodeBuild` | Xcode's version as four digits, such as `2710` for 27.1, and its build, from `xcodebuild -version` | The Xcode the bundle was assembled with. |
+| `UILaunchScreen` | an empty dictionary, or `UIColorName` `LaunchBackground` with `launch-background` | Without a launch screen iOS runs the app in a 320 by 480 point compatibility window. An empty one shows the system background and gives the app the whole screen. |
+| `CFBundleIcons`, `CFBundleIcons~ipad` | from actool, with `icon` | The app icon in `Assets.car`. |
 | `UIApplicationSceneManifest` | `UIApplicationSupportsMultipleScenes` false | Opts the app into the scene lifecycle, whose scene delegate creates the host's window; one scene at a time. |
 | `CFBundleURLTypes` | one entry with `url-schemes`, when declared | URLs with these schemes open the app. |
 | `NS…UsageDescription` | the `usage` strings, when declared | Why the app asks for access. |
+
+## Devices
+
+```sh
+hyperpane bundle --ios --device --out build
+hyperpane bundle --ios --device --identity "Apple Development: …" --profile app.mobileprovision --ipa --out build
+```
+
+`--device` builds the host library for `aarch64-apple-ios`, links it for
+devices, and signs the bundle with
+`codesign --force --sign <identity> --entitlements <entitlements> <name>.app`.
+`--identity` takes a code-signing identity by name or SHA-1 hash, as
+`security find-identity -v -p codesigning` lists them; without it the bundle is
+signed ad hoc (`-`), which seals it, so that `codesign --verify --deep --strict`
+checks it, but no device installs it. `--profile` copies a provisioning
+profile into the bundle as `embedded.mobileprovision` before signing. `--ipa`
+also writes `<name>.ipa` beside the bundle: a zip archive holding
+`Payload/<name>.app`, replacing only an archive hyperpane packaged.
+
+Not built yet, because they need an Apple team and a device: installing and
+launching on a device, an APNs token on a device, uploading to App Store
+Connect, and checking that it accepts the `DT*` keys of a bundle Xcode did not
+build. `hyperpane doctor` shows the code-signing identities it finds.
 
 ## The simulator
 
@@ -239,8 +309,7 @@ Also:
 
 Not built yet:
 
-- device builds for `aarch64-apple-ios`, code signing, provisioning profiles,
-  and entitlements on a device;
-- a generated Xcode project and `xcodebuild`, for archives and TestFlight;
+- installing on a device, entitlements on a device, and uploading to App Store
+  Connect for TestFlight;
 - a widget extension, which is how an iPhone app reaches HomeView;
 - re-checking App Transport Security for the loopback origin on a device.

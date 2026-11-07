@@ -21,6 +21,8 @@ bundle-id = "build.fusor.hyperpane.consumer"
 [package.metadata.hyperpane.ios]
 capabilities = ["push"]
 url-schemes = ["consumer"]
+icon = "icon.png"
+launch-background = "#DF5036"
 
 [dependencies]
 fusor-core = { path = "../../../rust-front/crates/fusor-core", features = ["dom"] }

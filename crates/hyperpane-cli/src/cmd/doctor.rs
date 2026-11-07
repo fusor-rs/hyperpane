@@ -1,5 +1,6 @@
+use super::bundle::DEVICE_SDK;
 use crate::{
-    host::{IOS_SIMULATOR_TARGET, MINIMUM_IOS},
+    host::{IOS_DEVICE_TARGET, IOS_SIMULATOR_TARGET, MINIMUM_IOS},
     project, report,
     utils::output,
 };
@@ -13,15 +14,15 @@ const MINIMUM_XCODE: &[u32] = &[27];
 /// The first fusor release that marks shared-memory publications with
 /// `.fusor-worker-headers.json`.
 const MINIMUM_FUSOR: &[u32] = &[0, 1, 2];
-const IOS_DEVICE_TARGET: &str = "aarch64-apple-ios";
 const XCODE_DEVELOPER_SUFFIX: &str = ".app/Contents/Developer";
 const SELECT_XCODE: &str = "sudo xcode-select -s /Applications/Xcode.app/Contents/Developer";
+const DOWNLOAD_IOS: &str = "xcodebuild -downloadPlatform iOS";
 /// The tools that link the iOS host into each app.
 const LINK_TOOLS: [&str; 2] = ["swiftc", "derq"];
 
 type Probe = fn() -> Result<String, String>;
 
-const CHECKS: [(&str, Probe, &str); 7] = [
+const CHECKS: [(&str, Probe, &str); 9] = [
     (
         "Xcode developer directory",
         developer_directory,
@@ -34,10 +35,12 @@ const CHECKS: [(&str, Probe, &str); 7] = [
         "install Xcode 27 or later from the App Store, then run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`",
     ),
     ("Xcode command-line tools", link_tools, SELECT_XCODE),
+    ("iOS Simulator runtime", simulator_runtime, DOWNLOAD_IOS),
+    ("iOS device SDK", device_sdk, DOWNLOAD_IOS),
     (
-        "iOS Simulator runtime",
-        simulator_runtime,
-        "xcodebuild -downloadPlatform iOS",
+        "Code-signing identity",
+        signing_identities,
+        "run `security find-identity -v -p codesigning` to see why it fails",
     ),
     (
         "Rust iOS targets",
@@ -129,6 +132,26 @@ fn simulator_runtime() -> Result<String, String> {
         "{} (apps require iOS {MINIMUM_IOS})",
         names.join(", ")
     ))
+}
+
+fn device_sdk() -> Result<String, String> {
+    output(Command::new("xcrun").args(["--sdk", DEVICE_SDK, "--show-sdk-version"]))
+        .map(|version| format!("{DEVICE_SDK}{version}"))
+}
+
+/// Not a failure without one: the simulator needs none, and `bundle --device`
+/// signs ad hoc.
+fn signing_identities() -> Result<String, String> {
+    let listing =
+        output(Command::new("security").args(["find-identity", "-v", "-p", "codesigning"]))?;
+    let names: Vec<_> = listing
+        .lines()
+        .filter_map(|line| line.split('"').nth(1))
+        .collect();
+    if names.is_empty() {
+        return Ok("none, so device bundles are signed ad hoc and install on no device".into());
+    }
+    Ok(names.join(", "))
 }
 
 fn rust_targets() -> Result<String, String> {

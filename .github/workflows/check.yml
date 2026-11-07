@@ -25,7 +25,7 @@ jobs:
           path: rust-front
       - run: sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
       # `just msrv` runs `cargo +1.85`, which needs a toolchain named 1.85.
-      - run: rustup toolchain install 1.85 --profile minimal --target aarch64-apple-ios-sim
+      - run: rustup toolchain install 1.85 --profile minimal --target aarch64-apple-ios-sim,aarch64-apple-ios
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy

@@ -71,6 +71,35 @@ pub(crate) struct IosDeclaration {
     pub(crate) capabilities: Vec<Capability>,
     pub(crate) url_schemes: Vec<String>,
     pub(crate) usage: BTreeMap<Usage, String>,
+    /// A 1024 by 1024 pixel PNG; relative to the application's directory in
+    /// `Cargo.toml`, and resolved against it when read.
+    pub(crate) icon: Option<PathBuf>,
+    pub(crate) launch_background: Option<Color>,
+}
+
+/// A color written `#RRGGBB`.
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+pub(crate) struct Color {
+    pub(crate) red: u8,
+    pub(crate) green: u8,
+    pub(crate) blue: u8,
+}
+
+impl TryFrom<String> for Color {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        let digits = text.strip_prefix('#').filter(|digits| {
+            digits.len() == 6 && digits.chars().all(|digit| digit.is_ascii_hexdigit())
+        });
+        let Some(digits) = digits else {
+            return Err(format!("{text:?} is not a color written #RRGGBB"));
+        };
+        let value = u32::from_str_radix(digits, 16).expect("six hexadecimal digits fit in a u32");
+        let [_, red, green, blue] = value.to_be_bytes();
+        Ok(Self { red, green, blue })
+    }
 }
 
 /// A key of `[package.metadata.hyperpane.ios.usage]`: why the app uses a
@@ -173,7 +202,9 @@ fn application(manifest: &Path) -> Result<(String, PathBuf, Declaration), Error>
         .parent()
         .expect("a manifest Cargo located is a file in its package directory");
     let output = root.join(fusor.output.unwrap_or_else(|| DEFAULT_OUTPUT.into()));
-    Ok((name, output, declaration(manifest, hyperpane)?))
+    let mut declaration = declaration(manifest, hyperpane)?;
+    declaration.ios.icon = declaration.ios.icon.map(|icon| root.join(icon));
+    Ok((name, output, declaration))
 }
 
 pub(crate) fn declaration(manifest: &Path, hyperpane: Option<Value>) -> Result<Declaration, Error> {
