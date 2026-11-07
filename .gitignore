@@ -30,3 +30,6 @@ dist
 
 # IDE settings
 .idea/
+
+# Local research notes
+/docs/research/
