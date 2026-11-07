@@ -1,4 +1,4 @@
-use super::{
+use crate::bundle::{
     OCCUPIED_REMEDY, OUT_REMEDY, SCRATCH_REMEDY, copy_directory, remove_previous, scratch,
 };
 use hyperpane_core::{BUNDLE_CONFIG, Error, ErrorKind};
@@ -15,7 +15,7 @@ const PAYLOAD: &str = "Payload";
 /// Packages the absolute `bundle` beside it as `<name>.ipa`, a zip archive of
 /// `Payload/<name>.app`, replacing an archive that hyperpane packaged there
 /// before.
-pub(super) fn package(bundle: &Path) -> Result<PathBuf, Error> {
+pub fn package(bundle: &Path) -> Result<PathBuf, Error> {
     let app = bundle
         .file_name()
         .expect("a bundle's path ends in its directory name");

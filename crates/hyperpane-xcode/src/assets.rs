@@ -1,7 +1,11 @@
-use super::{INFO_PLIST_FILE, SCRATCH_REMEDY, scratch};
+use crate::{
+    IosDeclaration, MINIMUM_IOS,
+    bundle::{SCRATCH_REMEDY, scratch},
+    declaration::Color,
+    info_plist::INFO_PLIST_FILE,
+};
 use hyperpane_core::{Error, ErrorKind};
 use hyperpane_utils::tool;
-use hyperpane_xcode::{Color, IosDeclaration, MINIMUM_IOS};
 use serde_json::{Value, json};
 use std::{fs, path::Path, process::Command};
 
@@ -9,7 +13,7 @@ const CATALOG: &str = "Assets.xcassets";
 const APP_ICON: &str = "AppIcon";
 const ICON_FILE: &str = "icon.png";
 /// The named color `UILaunchScreen` shows.
-pub(super) const LAUNCH_BACKGROUND: &str = "LaunchBackground";
+pub(crate) const LAUNCH_BACKGROUND: &str = "LaunchBackground";
 const PARTIAL_INFO_PLIST: &str = "partial.plist";
 /// The key actool's partial `Info.plist` declares the app icon with.
 const ICONS_KEY: &str = "<key>CFBundleIcons</key>";
@@ -20,7 +24,7 @@ const ACTOOL_REMEDY: &str = "make `icon` a 1024 by 1024 pixel PNG; compiling the
 /// Compiles the icon and the launch background that `ios` declares into the
 /// `Assets.car` of the absolute `bundle` with actool for the `sdk`, and merges
 /// the keys actool reports for them into its `Info.plist`.
-pub(super) fn compile(bundle: &Path, ios: &IosDeclaration, sdk: &str) -> Result<(), Error> {
+pub(crate) fn compile(bundle: &Path, ios: &IosDeclaration, sdk: &str) -> Result<(), Error> {
     if ios.icon.is_none() && ios.launch_background.is_none() {
         return Ok(());
     }

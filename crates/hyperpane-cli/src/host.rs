@@ -1,7 +1,7 @@
 use crate::report;
-use hyperpane_core::{Error, ErrorKind};
+use hyperpane_core::{Error, ErrorKind, HOST_BINARY};
 use hyperpane_utils::tool;
-use hyperpane_xcode::MINIMUM_IOS;
+use hyperpane_xcode::{HostLibrary, MINIMUM_IOS};
 use serde::Deserialize;
 use std::{
     env, fs, io,
@@ -9,7 +9,6 @@ use std::{
     process::{Command, Stdio},
 };
 
-pub(crate) const HOST_BINARY: &str = "hyperpane-host";
 const HOST_PACKAGE: &str = "hyperpane-apple";
 /// The iOS host as a release ships it, and as a CLI from crates.io builds it.
 const HOST_LIBRARY: &str = "libhyperpane_host.a";
@@ -47,37 +46,28 @@ enum CargoMessage {
     Other,
 }
 
-/// The iOS host: a static library that exports `main`, which the CLI links
-/// into each app, and the frameworks and system libraries it needs.
-pub(crate) struct HostLibrary {
-    pub(crate) archive: PathBuf,
-    pub(crate) link_flags: Vec<String>,
+/// The library at `archive`, with the link flags saved beside it.
+fn read_library(archive: &Path) -> Result<HostLibrary, Error> {
+    let path = archive.with_extension(LINK_FLAGS_EXTENSION);
+    let flags = fs::read_to_string(&path).map_err(|error| {
+        Error::new(
+            ErrorKind::Configuration,
+            format!(
+                "cannot read the host's link flags from {}: {error}",
+                path.display()
+            ),
+            "keep the .link file that came with the host library beside it",
+        )
+    })?;
+    Ok(HostLibrary {
+        archive: archive.to_path_buf(),
+        link_flags: flags.split_whitespace().map(str::to_owned).collect(),
+    })
 }
 
-impl HostLibrary {
-    /// The library at `archive`, with the link flags saved beside it.
-    fn read(archive: &Path) -> Result<Self, Error> {
-        let path = archive.with_extension(LINK_FLAGS_EXTENSION);
-        let flags = fs::read_to_string(&path).map_err(|error| {
-            Error::new(
-                ErrorKind::Configuration,
-                format!(
-                    "cannot read the host's link flags from {}: {error}",
-                    path.display()
-                ),
-                "keep the .link file that came with the host library beside it",
-            )
-        })?;
-        Ok(Self {
-            archive: archive.to_path_buf(),
-            link_flags: flags.split_whitespace().map(str::to_owned).collect(),
-        })
-    }
-
-    fn write_link_flags(&self) -> Result<(), Error> {
-        let path = self.archive.with_extension(LINK_FLAGS_EXTENSION);
-        fs::write(&path, self.link_flags.join(" ")).map_err(|error| cannot_write(&path, &error))
-    }
+fn write_link_flags(library: &HostLibrary) -> Result<(), Error> {
+    let path = library.archive.with_extension(LINK_FLAGS_EXTENSION);
+    fs::write(&path, library.link_flags.join(" ")).map_err(|error| cannot_write(&path, &error))
 }
 
 /// The host executable for `target`: the one given, the one shipped with this
@@ -101,11 +91,11 @@ pub(crate) fn executable(given: Option<&Path>, target: &str) -> Result<PathBuf, 
 /// executable.
 pub(crate) fn library(given: Option<&Path>, target: &str) -> Result<HostLibrary, Error> {
     if let Some(given) = given {
-        return HostLibrary::read(given);
+        return read_library(given);
     }
     let shipped = shipped(target)?.join(HOST_LIBRARY);
     if shipped.is_file() {
-        return HostLibrary::read(&shipped);
+        return read_library(&shipped);
     }
     if Path::new(WORKSPACE_MANIFEST).is_file() {
         return build_library_from_checkout(target);
@@ -161,7 +151,7 @@ fn build_library_from_checkout(target: &str) -> Result<HostLibrary, Error> {
             .args(["--manifest-path", WORKSPACE_MANIFEST]),
         target,
     )?;
-    library.write_link_flags()?;
+    write_link_flags(&library)?;
     building.done(&format!("Built {HOST_BINARY}"));
     Ok(library)
 }
@@ -270,7 +260,7 @@ fn install_library(target: &str) -> Result<HostLibrary, Error> {
     let root = installed(target)?;
     let archive = root.join(HOST_LIBRARY);
     if archive.is_file() {
-        return HostLibrary::read(&archive);
+        return read_library(&archive);
     }
     let installing = report::step(&format!(
         "Installing {HOST_BINARY} {VERSION} for {target} from crates.io"
@@ -285,7 +275,7 @@ fn install_library(target: &str) -> Result<HostLibrary, Error> {
         archive,
         link_flags: built.link_flags,
     };
-    library.write_link_flags()?;
+    write_link_flags(&library)?;
     fs::copy(&built.archive, &library.archive)
         .map_err(|error| cannot_write(&library.archive, &error))?;
     installing.done(&format!("Installed {HOST_BINARY}"));

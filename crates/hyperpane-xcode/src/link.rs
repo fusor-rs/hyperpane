@@ -1,6 +1,6 @@
+use crate::{MINIMUM_IOS, Platform};
 use hyperpane_core::{Error, ErrorKind};
 use hyperpane_utils::tool;
-use hyperpane_xcode::{MINIMUM_IOS, Platform};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -13,9 +13,16 @@ const ENTITLEMENT_SECTIONS: [&str; 2] = ["__entitlements", "__ents_der"];
 const LINK_REMEDY: &str = "check swiftc and derq with `hyperpane doctor`; linking with \
     entitlements was last verified with Xcode 27.1";
 
+/// The iOS host: a static library that exports `main`, which the CLI links
+/// into each app, and the frameworks and system libraries it needs.
+pub struct HostLibrary {
+    pub archive: PathBuf,
+    pub link_flags: Vec<String>,
+}
+
 /// `swiftc` for `platform`, which compiles Swift sources and links them with
 /// the libraries given in one step.
-pub(super) fn swiftc(platform: &Platform) -> Command {
+pub(crate) fn swiftc(platform: &Platform) -> Command {
     let target = match platform {
         Platform::Simulator => format!("arm64-apple-ios{MINIMUM_IOS}-simulator"),
         Platform::Device(_) => format!("arm64-apple-ios{MINIMUM_IOS}"),
@@ -29,7 +36,7 @@ pub(super) fn swiftc(platform: &Platform) -> Command {
 /// simulator, the `entitlements` plist goes into the sections the simulator
 /// reads, and the link is checked for both; a device reads them from the code
 /// signature instead.
-pub(super) fn link(
+pub(crate) fn link(
     swiftc: &mut Command,
     platform: &Platform,
     entitlements: &Path,

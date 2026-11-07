@@ -26,7 +26,7 @@ pub struct Signing {
 impl Platform {
     /// The SDK, whose name is also the platform's in `DTPlatformName` and for
     /// actool.
-    pub fn sdk(&self) -> &'static str {
+    pub(crate) fn sdk(&self) -> &'static str {
         match self {
             Self::Simulator => "iphonesimulator",
             Self::Device(_) => DEVICE_SDK,
@@ -34,7 +34,7 @@ impl Platform {
     }
 
     /// `CFBundleSupportedPlatforms`
-    pub fn supported_platform(&self) -> &'static str {
+    pub(crate) fn supported_platform(&self) -> &'static str {
         match self {
             Self::Simulator => "iPhoneSimulator",
             Self::Device(_) => "iPhoneOS",

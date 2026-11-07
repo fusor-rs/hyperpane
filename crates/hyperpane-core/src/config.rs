@@ -11,6 +11,10 @@ pub const BUNDLE_CONFIG: &str = "hyperpane.json";
 /// The name an app gets when none is given.
 pub const DEFAULT_NAME: &str = "Hyperpane";
 
+/// The host's executable: the macOS binary, and the executable of an iOS app
+/// bundle.
+pub const HOST_BINARY: &str = "hyperpane-host";
+
 /// Everything one run of the host needs. On macOS it comes from the command
 /// line; on iOS, from [`BUNDLE_CONFIG`] next to the executable.
 #[derive(Debug, Serialize, Deserialize)]

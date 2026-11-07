@@ -1,6 +1,6 @@
+use crate::Signing;
 use hyperpane_core::{Error, ErrorKind};
 use hyperpane_utils::tool;
-use hyperpane_xcode::Signing;
 use std::{fs, path::Path, process::Command};
 
 /// Where iOS looks for an app's provisioning profile.
@@ -10,7 +10,7 @@ const SIGN_REMEDY: &str = "list your identities with `security find-identity -v 
 
 /// Embeds the provisioning profile in `bundle` and signs it with the
 /// `entitlements` plist in its signature, where a device reads them.
-pub(super) fn sign(bundle: &Path, signing: &Signing, entitlements: &Path) -> Result<(), Error> {
+pub(crate) fn sign(bundle: &Path, signing: &Signing, entitlements: &Path) -> Result<(), Error> {
     if let Some(profile) = &signing.profile {
         fs::copy(profile, bundle.join(EMBEDDED_PROFILE)).map_err(|error| {
             Error::new(
@@ -25,7 +25,7 @@ pub(super) fn sign(bundle: &Path, signing: &Signing, entitlements: &Path) -> Res
 
 /// Signs `bundle` with `identity` and the `entitlements` plist in its
 /// signature. A bundle is signed after the bundles it contains.
-pub(super) fn codesign(bundle: &Path, identity: &str, entitlements: &Path) -> Result<(), Error> {
+pub(crate) fn codesign(bundle: &Path, identity: &str, entitlements: &Path) -> Result<(), Error> {
     tool::capture(
         Command::new("codesign")
             .args(["--force", "--sign", identity, "--entitlements"])

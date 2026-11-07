@@ -6,7 +6,7 @@ mod upgrade;
 use crate::project::Declaration;
 use clap::{Args, Parser, Subcommand};
 use hyperpane_core::{DEFAULT_NAME, Error};
-use hyperpane_xcode::IosDeclaration;
+use hyperpane_xcode::App;
 use std::path::PathBuf;
 
 const DEFAULT_BUNDLE_ID: &str = "build.fusor.hyperpane";
@@ -60,21 +60,16 @@ pub(crate) struct AppOptions {
     /// A JavaScript file to inject into every page; repeatable
     #[arg(long = "script")]
     scripts: Vec<PathBuf>,
+}
+
+/// The host that `run` and `bundle` run the app in.
+#[derive(Args)]
+pub(crate) struct HostOptions {
     /// Use this host instead of building one from this checkout: the
     /// executable on macOS, the static library with its .link file beside it
     /// for iOS
     #[arg(long)]
     host_binary: Option<PathBuf>,
-}
-
-/// The app `run` and `bundle` build: the options given, then what the
-/// application declares, then the defaults.
-pub(crate) struct App {
-    pub(crate) name: String,
-    pub(crate) bundle_id: String,
-    pub(crate) scripts: Vec<PathBuf>,
-    pub(crate) host_binary: Option<PathBuf>,
-    pub(crate) ios: IosDeclaration,
 }
 
 impl AppOptions {
@@ -89,7 +84,6 @@ impl AppOptions {
                 .or(declaration.bundle_id)
                 .unwrap_or_else(|| DEFAULT_BUNDLE_ID.to_owned()),
             scripts: self.scripts,
-            host_binary: self.host_binary,
             ios: declaration.ios,
         }
     }

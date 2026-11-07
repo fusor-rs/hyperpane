@@ -7,19 +7,19 @@ use std::{collections::BTreeMap, path::PathBuf};
 #[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
 pub struct IosDeclaration {
     pub capabilities: Vec<Capability>,
-    pub url_schemes: Vec<String>,
-    pub usage: BTreeMap<Usage, String>,
+    pub(crate) url_schemes: Vec<String>,
+    pub(crate) usage: BTreeMap<Usage, String>,
     /// A 1024 by 1024 pixel PNG; relative to the application's directory in
     /// `Cargo.toml`, and resolved against it when read.
     pub icon: Option<PathBuf>,
-    pub launch_background: Option<Color>,
+    pub(crate) launch_background: Option<Color>,
     /// A WidgetKit widget, which also declares the widget capability.
-    pub widget: Option<Widget>,
+    pub(crate) widget: Option<Widget>,
 }
 
 impl IosDeclaration {
     /// `capabilities`, and the widget capability when `widget` declares one.
-    pub fn declared_capabilities(&self) -> Vec<Capability> {
+    pub(crate) fn declared_capabilities(&self) -> Vec<Capability> {
         let widget = self.widget.as_ref().map(|_| Capability::Widget);
         self.capabilities.iter().copied().chain(widget).collect()
     }
@@ -28,18 +28,18 @@ impl IosDeclaration {
 /// `[package.metadata.hyperpane.ios] widget`
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Widget {
+pub(crate) struct Widget {
     /// What the widget gallery calls the widget.
-    pub name: String,
+    pub(crate) name: String,
 }
 
 /// A color written `#RRGGBB`.
 #[derive(Deserialize)]
 #[serde(try_from = "String")]
-pub struct Color {
-    pub red: u8,
-    pub green: u8,
-    pub blue: u8,
+pub(crate) struct Color {
+    pub(crate) red: u8,
+    pub(crate) green: u8,
+    pub(crate) blue: u8,
 }
 
 impl TryFrom<String> for Color {
@@ -62,7 +62,7 @@ impl TryFrom<String> for Color {
 /// protected resource, which iOS shows when it asks the person.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub enum Usage {
+pub(crate) enum Usage {
     Camera,
     Microphone,
     Location,
@@ -72,7 +72,7 @@ pub enum Usage {
 
 impl Usage {
     /// The Info.plist key that carries the description.
-    pub fn info_key(self) -> &'static str {
+    pub(crate) fn info_key(self) -> &'static str {
         match self {
             Self::Camera => "NSCameraUsageDescription",
             Self::Microphone => "NSMicrophoneUsageDescription",

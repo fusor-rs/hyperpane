@@ -12,7 +12,7 @@ mod loopback;
 mod publication;
 
 pub use capability::{Capability, WIDGET_DOCUMENT_KEY, app_group};
-pub use config::{BUNDLE_CONFIG, DEFAULT_NAME, RunConfig, Source, read_script};
+pub use config::{BUNDLE_CONFIG, DEFAULT_NAME, HOST_BINARY, RunConfig, Source, read_script};
 pub use error::{Error, ErrorKind};
 pub use event::{HostEvent, emit};
 pub use host::{Host, SCHEME, leaves_app};

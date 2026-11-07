@@ -193,3 +193,56 @@ fn known_capabilities(manifest: &Path, hyperpane: &Value) -> Result<(), Error> {
         ),
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::declaration;
+    use hyperpane_core::{Error, ErrorKind};
+    use serde_json::json;
+    use std::path::Path;
+
+    #[test]
+    fn hyperpane_metadata_maps_to_a_declaration() {
+        let orders = json!({
+            "name": "Orders",
+            "bundle-id": "com.example.orders",
+            "ios": {
+                "capabilities": ["push"],
+                "url-schemes": ["orders"],
+                "usage": { "location": "Shows the stores near you.", "camera": "Scans receipts." },
+            },
+        });
+        let unknown_usage = Error::new(
+            ErrorKind::Configuration,
+            "[package.metadata.hyperpane] in /orders/Cargo.toml is invalid: \
+                unknown variant `contacts`, expected one of \
+                `camera`, `microphone`, `location`, `face-id`, `photo-library-add`",
+            "correct it as docs/ios.md describes under \"Declaring the app\"",
+        );
+        let contacts = json!({ "ios": { "usage": { "contacts": "Finds your friends." } } });
+        let unknown_capability = |name: &str| {
+            Error::new(
+                ErrorKind::Configuration,
+                format!(
+                    "[package.metadata.hyperpane] in /orders/Cargo.toml declares the unknown \
+                        capability \"{name}\""
+                ),
+                "declare each capability in [package.metadata.hyperpane.ios] as one of: \
+                    capabilities = [\"push\"], widget = { name = \"…\" }",
+            )
+        };
+        let camera = json!({ "ios": { "capabilities": ["camera"] } });
+        let listed_widget = json!({ "ios": { "capabilities": ["widget"] } });
+        for (metadata, expected) in [
+            (None, Ok(json!([]))),
+            (Some(orders), Ok(json!(["push"]))),
+            (Some(contacts), Err(unknown_usage)),
+            (Some(camera), Err(unknown_capability("camera"))),
+            (Some(listed_widget), Err(unknown_capability("widget"))),
+        ] {
+            let capabilities = declaration(Path::new("/orders/Cargo.toml"), metadata)
+                .map(|declared| serde_json::to_value(declared.ios.capabilities).unwrap());
+            assert_eq!(capabilities, expected);
+        }
+    }
+}

@@ -1,0 +1,76 @@
+use crate::plist::{PlistValue, fill, plist_entries};
+use hyperpane_core::{Capability, app_group};
+
+const ENTITLEMENTS_PLIST: &str = include_str!("entitlements.plist");
+/// The APNs environment an app without a provisioning profile registers with.
+const APS_ENVIRONMENT: &str = "development";
+
+/// What the simulator grants the app: the keys Xcode adds from the simulator
+/// SDK's `Entitlements.plist` when there is no team, and one per capability.
+pub(crate) fn entitlements(bundle_id: &str, capabilities: &[Capability]) -> String {
+    let mut entries = vec![
+        (
+            "application-identifier",
+            PlistValue::String(bundle_id.into()),
+        ),
+        (
+            "keychain-access-groups",
+            PlistValue::Array(vec![PlistValue::String(bundle_id.into())]),
+        ),
+    ];
+    entries.extend(capabilities.iter().map(|capability| match capability {
+        Capability::Push => (
+            "aps-environment",
+            PlistValue::String(APS_ENVIRONMENT.into()),
+        ),
+        Capability::Widget => app_group_entitlement(bundle_id),
+    }));
+    entitlements_plist(&entries)
+}
+
+/// The App Group that the app `bundle_id` shares with its widget.
+pub(crate) fn app_group_entitlement(bundle_id: &str) -> (&'static str, PlistValue) {
+    let group = PlistValue::String(app_group(bundle_id));
+    (
+        "com.apple.security.application-groups",
+        PlistValue::Array(vec![group]),
+    )
+}
+
+pub(crate) fn entitlements_plist(entries: &[(&str, PlistValue)]) -> String {
+    fill(
+        ENTITLEMENTS_PLIST,
+        &[("{{entitlements}}", &plist_entries(entries, 1))],
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::entitlements;
+    use hyperpane_core::Capability;
+
+    #[test]
+    fn entitlements_follow_declared_capabilities() {
+        let base = concat!(
+            "  <key>application-identifier</key>\n",
+            "  <string>com.example.orders</string>\n",
+            "  <key>keychain-access-groups</key>\n",
+            "  <array>\n",
+            "    <string>com.example.orders</string>\n",
+            "  </array>\n",
+        );
+        let push = "  <key>aps-environment</key>\n  <string>development</string>\n";
+        for (capabilities, entries) in [
+            (vec![], base.to_owned()),
+            (vec![Capability::Push], base.to_owned() + push),
+        ] {
+            let expected = format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+                <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
+                \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+                <plist version=\"1.0\">\n<dict>\n{entries}</dict>\n</plist>\n"
+            );
+            assert_eq!(entitlements("com.example.orders", &capabilities), expected);
+        }
+    }
+}

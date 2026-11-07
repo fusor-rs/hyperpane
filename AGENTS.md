@@ -22,26 +22,26 @@ it does; don't invent scope, features or options beyond the task.
   binary, which runs in a window on macOS. On iOS the library exports
   `main`; the CLI builds it as a static library and links it into each
   app with that app's entitlements.
-- `crates/hyperpane-xcode`: iOS apps and Xcode's tools, for the CLI:
-  the iOS platforms with their SDKs and Rust targets and the oldest iOS
-  (`platform.rs`), the `[package.metadata.hyperpane.ios]` declaration
-  (`declaration.rs`) and the simulator (`simulator.rs`). It prints
-  nothing; it returns results and errors.
+- `crates/hyperpane-xcode`: building and running iOS apps with Xcode's
+  tools, for the CLI: the iOS platforms with their SDKs and Rust targets
+  and the oldest iOS (`platform.rs`), the
+  `[package.metadata.hyperpane.ios]` declaration (`declaration.rs`),
+  assembling a bundle (`bundle.rs`) with its `Info.plist`, entitlements,
+  asset catalog and widget extension, linking the host library into it
+  (`link.rs`), signing it and packaging an IPA, and the simulator
+  (`simulator.rs`). It prints nothing; it returns results and errors.
 - `crates/hyperpane-utils`: small general-purpose functions that the
   CLI and `hyperpane-xcode` both need: running external tools
   (`tool.rs`) and dotted versions (`version.rs`).
 - `crates/hyperpane-cli`: the `hyperpane` binary (`run`, `bundle`,
-  `doctor`, `upgrade`).
-  It builds the application with fusor and the host with Cargo, assembles
-  iOS bundles and links the host library into them
-  (`cmd/bundle/link.rs`), and runs them in the simulator through
-  `hyperpane-xcode`. Each command is one file in `src/cmd/` holding its
-  arguments, its `run` and its logic; a part that grows large becomes a
-  child module (`cmd/bundle/link.rs`), and a command reuses another's
-  logic from there (`run --ios` calls `bundle`). `cmd/mod.rs` declares
-  the commands and the options they share. Outside `cmd/` are only what
-  several commands use: building the application (`project.rs`) and the
-  host (`host.rs`), and output (`report.rs`).
+  `doctor`, `upgrade`). It builds the application with fusor and the
+  host with Cargo, drives `hyperpane-xcode` and reports each step. Each
+  command is one file in `src/cmd/` holding its arguments, its `run` and
+  its flow; a command reuses another's flow from there (`run --ios`
+  calls `bundle`'s). `cmd/mod.rs` declares the commands and the options
+  they share. Outside `cmd/` are only what several commands use:
+  building the application (`project.rs`) and the host (`host.rs`), and
+  output (`report.rs`).
 - `tests/consumer`: a separate workspace holding a small fusor application.
   `crates/hyperpane-cli/tests/consumer.rs` runs it through the CLI on macOS and
   in the iOS Simulator.
@@ -169,9 +169,9 @@ remove them before you finish.
 - Names are full words from the domain. Single letters only for loop counters
   and coordinates.
 - No magic numbers or strings in logic. Give them a named constant.
-- Long text never sits in one-line literals. Scripts injected into the page are
-  their own `.js` files (`include_str!`); the `Info.plist` template is a
-  multi-line literal laid out as a plist.
+- Long text never sits in one-line literals. Scripts injected into the
+  page and templates (`Info.plist`, entitlements, Swift sources) are
+  files beside the module that uses them (`include_str!`).
 - Propagate errors with `?`. Check a repeated guard once.
 - Decompose by concept. A function reads as one level of abstraction; a file
   holds one concept.

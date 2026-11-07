@@ -1025,6 +1025,7 @@ dependencies = [
  "hyperpane-utils",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

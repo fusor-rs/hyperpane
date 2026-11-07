@@ -1,4 +1,4 @@
-use super::{App, AppOptions, bundle};
+use super::{AppOptions, HostOptions, bundle};
 use crate::{
     host,
     project::{Declaration, Project},
@@ -6,7 +6,7 @@ use crate::{
 };
 use clap::Args;
 use hyperpane_core::{Error, ErrorKind};
-use hyperpane_xcode::{Platform, Simulator};
+use hyperpane_xcode::{App, Platform, Simulator};
 use std::{
     ffi::OsString,
     io::{BufRead, BufReader},
@@ -37,11 +37,14 @@ pub(crate) struct Run {
     timeout: Option<u64>,
     #[command(flatten)]
     app: AppOptions,
+    #[command(flatten)]
+    host: HostOptions,
 }
 
 impl Run {
     pub(super) fn run(self) -> Result<(), Error> {
         let timeout = self.timeout.map(Duration::from_secs);
+        let host_binary = self.host.host_binary.as_deref();
         report::banner(if self.ios {
             "iOS Simulator"
         } else {
@@ -49,24 +52,26 @@ impl Run {
         });
         if let Some(url) = self.url {
             let app = self.app.declared(Declaration::default());
-            return mac(&["--url".into(), url.into()], &app, timeout);
+            return mac(&["--url".into(), url.into()], &app, host_binary, timeout);
         }
         let (dist, declaration) = self.project.built()?;
         let app = self.app.declared(declaration);
         if self.ios {
-            return ios(&dist, &app, self.simulator.as_deref(), timeout);
+            return ios(&dist, &app, host_binary, self.simulator.as_deref(), timeout);
         }
-        mac(&[dist.into()], &app, timeout)
+        mac(&[dist.into()], &app, host_binary, timeout)
     }
 }
 
 /// Opens the host in a macOS window. `page` is the directory `fusor build`
 /// wrote, or `--url` and a development server address.
-fn mac(page: &[OsString], app: &App, timeout: Option<Duration>) -> Result<(), Error> {
-    let mut command = Command::new(host::executable(
-        app.host_binary.as_deref(),
-        host::MAC_TARGET,
-    )?);
+fn mac(
+    page: &[OsString],
+    app: &App,
+    host_binary: Option<&Path>,
+    timeout: Option<Duration>,
+) -> Result<(), Error> {
+    let mut command = Command::new(host::executable(host_binary, host::MAC_TARGET)?);
     command.args(page).arg("--name").arg(&app.name);
     for script in &app.scripts {
         command.arg("--script").arg(script);
@@ -86,11 +91,12 @@ fn mac(page: &[OsString], app: &App, timeout: Option<Duration>) -> Result<(), Er
 fn ios(
     dist: &Path,
     app: &App,
+    host_binary: Option<&Path>,
     simulator: Option<&str>,
     timeout: Option<Duration>,
 ) -> Result<(), Error> {
     let out = std::env::temp_dir().join("hyperpane");
-    let bundle = bundle::ios(dist, app, &Platform::Simulator, &out)?;
+    let bundle = bundle::ios(dist, app, host_binary, &Platform::Simulator, &out)?;
     let simulator = Simulator::select(simulator)?;
     let booting = report::step(&format!("Booting {simulator}"));
     simulator.boot()?;
