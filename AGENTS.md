@@ -28,8 +28,9 @@ it does; don't invent scope, features or options beyond the task.
   `[package.metadata.hyperpane.ios]` declaration (`declaration.rs`),
   assembling a bundle (`bundle.rs`) with its `Info.plist`, entitlements,
   asset catalog and widget extension, linking the host library into it
-  (`link.rs`), signing it and packaging an IPA, and the simulator
-  (`simulator.rs`). It prints nothing; it returns results and errors.
+  (`link.rs`), signing it and packaging an IPA, the simulator
+  (`simulator.rs`) and the Xcode checks of `doctor` (`checks.rs`). It
+  prints nothing; it returns results and errors.
 - `crates/hyperpane-utils`: small general-purpose functions that the
   CLI and `hyperpane-xcode` both need: running external tools
   (`tool.rs`) and dotted versions (`version.rs`).
@@ -40,8 +41,8 @@ it does; don't invent scope, features or options beyond the task.
   its flow; a command reuses another's flow from there (`run --ios`
   calls `bundle`'s). `cmd/mod.rs` declares the commands and the options
   they share. Outside `cmd/` are only what several commands use:
-  building the application (`project.rs`) and the host (`host.rs`), and
-  output (`report.rs`).
+  building the application (`project.rs`) and the host (`host.rs`), how
+  this CLI was installed (`install.rs`), and output (`report.rs`).
 - `tests/consumer`: a separate workspace holding a small fusor application.
   `crates/hyperpane-cli/tests/consumer.rs` runs it through the CLI on macOS and
   in the iOS Simulator.
@@ -77,7 +78,8 @@ Constraints that hold everywhere:
   `cfg(target_os)` in `hyperpane-apple`, in the smallest region that
   needs them.
 - Only `hyperpane-apple` depends on wry, tao or objc2: code that needs an
-  Apple framework at run time goes there.
+  Apple framework at run time goes there; code that runs Xcode's tools goes
+  in `hyperpane-xcode`.
 - hyperpane consumes what `fusor build` publishes and adds nothing to fusor.
   fusor crates are not dependencies of any hyperpane crate; the consumer takes
   them from the sibling fusor checkout (see `CONTRIBUTING.md`).

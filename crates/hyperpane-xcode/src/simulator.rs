@@ -135,7 +135,7 @@ impl Simulator {
     }
 }
 
-fn simctl(arguments: &[&str]) -> Command {
+pub(crate) fn simctl(arguments: &[&str]) -> Command {
     let mut command = Command::new("xcrun");
     command.arg("simctl").args(arguments);
     command

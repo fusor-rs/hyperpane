@@ -17,21 +17,9 @@ pub(crate) struct Sdk {
 
 impl Sdk {
     pub(crate) fn installed(platform: &Platform) -> Result<Self, Error> {
-        let show = |option: &str| {
-            tool::capture(
-                Command::new("xcrun").args(["--sdk", platform.sdk(), option]),
-                ErrorKind::Toolchain,
-                SDK_REMEDY,
-            )
-        };
-        let version = show("--show-sdk-version")?;
-        let build = show("--show-sdk-build-version")?;
-        let xcodebuild = tool::capture(
-            Command::new("xcodebuild").arg("-version"),
-            ErrorKind::Toolchain,
-            SDK_REMEDY,
-        )?;
-        Self::read(&version, &build, &xcodebuild)
+        let version = show(platform.sdk(), "--show-sdk-version")?;
+        let build = show(platform.sdk(), "--show-sdk-build-version")?;
+        Self::read(&version, &build, &xcodebuild_version()?)
     }
 
     /// From what `xcrun --show-sdk-version`, `xcrun --show-sdk-build-version`
@@ -59,6 +47,22 @@ impl Sdk {
             xcode_build: xcode_build.trim().to_owned(),
         })
     }
+}
+
+pub(crate) fn show(sdk: &str, option: &str) -> Result<String, Error> {
+    tool::capture(
+        Command::new("xcrun").args(["--sdk", sdk, option]),
+        ErrorKind::Toolchain,
+        SDK_REMEDY,
+    )
+}
+
+pub(crate) fn xcodebuild_version() -> Result<String, Error> {
+    tool::capture(
+        Command::new("xcodebuild").arg("-version"),
+        ErrorKind::Toolchain,
+        SDK_REMEDY,
+    )
 }
 
 /// Two digits of the major version, then one each of the minor and the patch:

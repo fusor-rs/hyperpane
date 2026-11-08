@@ -2,65 +2,25 @@ use crate::{project, report};
 use clap::Args;
 use hyperpane_core::{Error, ErrorKind};
 use hyperpane_utils::{tool::output, version::at_least};
-use hyperpane_xcode::{DEVICE_SDK, IOS_DEVICE_TARGET, IOS_SIMULATOR_TARGET, MINIMUM_IOS};
-use serde::Deserialize;
+use hyperpane_xcode::{Check, IOS_DEVICE_TARGET, IOS_SIMULATOR_TARGET};
 use std::process::Command;
 
-/// The oldest Xcode hyperpane is tested with.
-const MINIMUM_XCODE: &[u32] = &[27];
 /// The first fusor release that marks shared-memory publications with
 /// `.fusor-worker-headers.json`.
 const MINIMUM_FUSOR: &[u32] = &[0, 1, 2];
-const XCODE_DEVELOPER_SUFFIX: &str = ".app/Contents/Developer";
-const SELECT_XCODE: &str = "sudo xcode-select -s /Applications/Xcode.app/Contents/Developer";
-const DOWNLOAD_IOS: &str = "xcodebuild -downloadPlatform iOS";
-/// The tools that link the iOS host into each app.
-const LINK_TOOLS: [&str; 2] = ["swiftc", "derq"];
 
-type Probe = fn() -> Result<String, String>;
-
-const CHECKS: [(&str, Probe, &str); 9] = [
-    (
-        "Xcode developer directory",
-        developer_directory,
-        SELECT_XCODE,
-    ),
-    ("Xcode license", license, "sudo xcodebuild -license accept"),
-    (
-        "Xcode version",
-        xcode_version,
-        "install Xcode 27 or later from the App Store, then run `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`",
-    ),
-    ("Xcode command-line tools", link_tools, SELECT_XCODE),
-    ("iOS Simulator runtime", simulator_runtime, DOWNLOAD_IOS),
-    ("iOS device SDK", device_sdk, DOWNLOAD_IOS),
-    (
-        "Code-signing identity",
-        signing_identities,
-        "run `security find-identity -v -p codesigning` to see why it fails",
-    ),
-    (
-        "Rust iOS targets",
-        rust_targets,
-        "rustup target add aarch64-apple-ios-sim aarch64-apple-ios",
-    ),
-    (
-        "fusor CLI",
-        fusor_version,
-        "cargo install fusor-cli --locked",
-    ),
+const CHECKS: [Check; 2] = [
+    Check {
+        name: "Rust iOS targets",
+        probe: rust_targets,
+        remedy: "rustup target add aarch64-apple-ios-sim aarch64-apple-ios",
+    },
+    Check {
+        name: "fusor CLI",
+        probe: fusor_version,
+        remedy: "cargo install fusor-cli --locked",
+    },
 ];
-
-#[derive(Deserialize)]
-struct RuntimeList {
-    runtimes: Vec<Runtime>,
-}
-
-#[derive(Deserialize)]
-struct Runtime {
-    name: String,
-    platform: String,
-}
 
 #[derive(Args)]
 pub(crate) struct Doctor;
@@ -70,9 +30,9 @@ impl Doctor {
     pub(super) fn run(self) -> Result<(), Error> {
         report::banner("doctor");
         let mut failed = 0;
-        for (name, probe, remedy) in CHECKS {
-            let outcome = probe();
-            report::check(name, &outcome, remedy);
+        for check in hyperpane_xcode::CHECKS.iter().chain(&CHECKS) {
+            let outcome = (check.probe)();
+            report::check(check.name, &outcome, check.remedy);
             failed += usize::from(outcome.is_err());
         }
         if failed == 0 {
@@ -80,75 +40,13 @@ impl Doctor {
         }
         Err(Error::new(
             ErrorKind::Toolchain,
-            format!("{failed} of {} checks failed", CHECKS.len()),
+            format!(
+                "{failed} of {} checks failed",
+                hyperpane_xcode::CHECKS.len() + CHECKS.len()
+            ),
             "run the commands shown after each failed check",
         ))
     }
-}
-
-fn developer_directory() -> Result<String, String> {
-    let directory = output(Command::new("xcode-select").arg("-p"))?;
-    if directory.ends_with(XCODE_DEVELOPER_SUFFIX) {
-        return Ok(directory);
-    }
-    Err(format!("{directory} is not inside Xcode.app"))
-}
-
-fn license() -> Result<String, String> {
-    output(Command::new("xcodebuild").args(["-license", "check"])).map(|_| "accepted".into())
-}
-
-fn xcode_version() -> Result<String, String> {
-    let description = output(Command::new("xcodebuild").arg("-version"))?;
-    let release = description.lines().next().unwrap_or_default().to_owned();
-    at_least(&release, MINIMUM_XCODE)
-}
-
-fn link_tools() -> Result<String, String> {
-    let paths = LINK_TOOLS
-        .into_iter()
-        .map(|tool| output(Command::new("xcrun").args(["--find", tool])))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(paths.join(", "))
-}
-
-fn simulator_runtime() -> Result<String, String> {
-    let listing =
-        output(Command::new("xcrun").args(["simctl", "list", "runtimes", "available", "--json"]))?;
-    let list: RuntimeList = serde_json::from_str(&listing).map_err(|error| error.to_string())?;
-    let names: Vec<_> = list
-        .runtimes
-        .into_iter()
-        .filter(|runtime| runtime.platform == "iOS")
-        .map(|runtime| runtime.name)
-        .collect();
-    if names.is_empty() {
-        return Err("no iOS runtime is installed".into());
-    }
-    Ok(format!(
-        "{} (apps require iOS {MINIMUM_IOS})",
-        names.join(", ")
-    ))
-}
-
-fn device_sdk() -> Result<String, String> {
-    output(Command::new("xcrun").args(["--sdk", DEVICE_SDK, "--show-sdk-version"]))
-        .map(|version| format!("{DEVICE_SDK}{version}"))
-}
-
-/// Not a failure without one: the simulator needs none, and `bundle --device`
-/// signs ad hoc.
-fn signing_identities() -> Result<String, String> {
-    let listing =
-        output(Command::new("security").args(["find-identity", "-v", "-p", "codesigning"]))?;
-    let names: Vec<_> = listing
-        .lines()
-        .filter_map(|line| line.split('"').nth(1))
-        .collect();
-    if names.is_empty() {
-        return Ok("none, so device bundles are signed ad hoc and install on no device".into());
-    }
-    Ok(names.join(", "))
 }
 
 fn rust_targets() -> Result<String, String> {

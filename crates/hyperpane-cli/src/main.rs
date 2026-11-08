@@ -1,6 +1,7 @@
 //! The hyperpane command: run fusor applications as macOS and iOS apps.
 mod cmd;
 mod host;
+mod install;
 mod project;
 mod report;
 

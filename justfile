@@ -73,8 +73,8 @@ archive:
     echo "$out/$name.tar.gz"
 
 # Installs the archive from `just archive` with install.sh and checks that the
-# installed CLI links its shipped host library and that a corrupt download is
-# refused.
+# installed CLI, run through a symlink, links its shipped host library and that
+# a corrupt download is refused.
 archive-check:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -91,7 +91,9 @@ archive-check:
     mkdir "$work/site"
     printf '{"version":1,"generation":"g-0","base_path":"/"}' > "$work/site/.fusor-output.json"
     printf '<!doctype html><title>Release</title>\n' > "$work/site/index.html"
-    "$HYPERPANE_INSTALL/bin/hyperpane" bundle --ios --dist "$work/site" --name Installed --out "$work" 2> "$work/bundle.log"
+    mkdir "$work/linked"
+    ln -s "$HYPERPANE_INSTALL/bin/hyperpane" "$work/linked/hyperpane"
+    "$work/linked/hyperpane" bundle --ios --dist "$work/site" --name Installed --out "$work" 2> "$work/bundle.log"
     cat "$work/bundle.log"
     if grep -F "Building hyperpane-host" "$work/bundle.log"; then
         echo "the installed CLI built a host instead of using the shipped one" >&2

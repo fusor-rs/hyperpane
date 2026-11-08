@@ -1,4 +1,4 @@
-use crate::report;
+use crate::{install, report};
 use hyperpane_core::{Error, ErrorKind, HOST_BINARY};
 use hyperpane_utils::tool;
 use hyperpane_xcode::{HostLibrary, MINIMUM_IOS};
@@ -25,8 +25,6 @@ pub(crate) const MAC_TARGET: &str = if cfg!(target_arch = "aarch64") {
 } else {
     "x86_64-apple-darwin"
 };
-/// A release archive, and `install.sh`, put `hosts/<target>/` beside `bin/`.
-const SHIPPED_HOSTS: &str = "../hosts";
 /// Where a CLI installed from crates.io keeps the hosts it installs, in the
 /// home directory.
 const INSTALLED_HOSTS: &str = ".hyperpane/cache";
@@ -105,17 +103,14 @@ pub(crate) fn library(given: Option<&Path>, target: &str) -> Result<HostLibrary,
 
 /// The directory of the hosts shipped for `target`.
 fn shipped(target: &str) -> Result<PathBuf, Error> {
-    let executable = env::current_exe().map_err(|error| {
+    let executable = install::executable().map_err(|error| {
         Error::new(
             ErrorKind::Configuration,
             format!("cannot locate the hyperpane executable: {error}"),
             "pass a prebuilt host with --host-binary",
         )
     })?;
-    let bin = executable
-        .parent()
-        .expect("an executable's path names a file inside a directory");
-    Ok(bin.join(SHIPPED_HOSTS).join(target))
+    Ok(install::shipped_hosts(&executable, target))
 }
 
 fn build_executable(target: &str) -> Result<PathBuf, Error> {
@@ -233,7 +228,7 @@ fn link_flags(stderr: &str) -> Result<Vec<String>, Error> {
 /// Installs once per version and target; later runs reuse the installation.
 fn install_executable(target: &str) -> Result<PathBuf, Error> {
     let root = installed(target)?;
-    let executable = root.join("bin").join(HOST_BINARY);
+    let executable = root.join(install::BIN).join(HOST_BINARY);
     if executable.is_file() {
         return Ok(executable);
     }

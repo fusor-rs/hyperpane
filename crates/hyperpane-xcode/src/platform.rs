@@ -5,7 +5,7 @@ pub const IOS_DEVICE_TARGET: &str = "aarch64-apple-ios";
 /// The oldest iOS a bundle declares; the host is compiled for the same release.
 /// fusor states no oldest WebKit: <https://github.com/fusor-rs/fusor/issues/66>
 pub const MINIMUM_IOS: &str = "17.0";
-pub const DEVICE_SDK: &str = "iphoneos";
+pub(crate) const DEVICE_SDK: &str = "iphoneos";
 /// The identity that signs ad hoc: a signature no device accepts, which only
 /// seals the bundle.
 pub const AD_HOC: &str = "-";

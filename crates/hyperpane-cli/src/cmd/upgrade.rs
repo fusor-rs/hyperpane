@@ -1,4 +1,7 @@
-use crate::report;
+use crate::{
+    install::{self, Installation},
+    report,
+};
 use clap::Args;
 use hyperpane_core::{Error, ErrorKind};
 use hyperpane_utils::tool;
@@ -6,7 +9,6 @@ use semver::Version;
 use serde::Deserialize;
 use std::{
     env,
-    path::PathBuf,
     process::{Command, Stdio},
 };
 
@@ -33,14 +35,6 @@ struct Release {
 #[derive(Deserialize)]
 struct Asset {
     name: String,
-}
-
-/// How this executable was installed, and so how to replace it.
-enum Installation {
-    /// By `install.sh`, into this directory.
-    Release(PathBuf),
-    /// By `cargo install`, into this root.
-    Cargo(PathBuf),
 }
 
 impl Upgrade {
@@ -89,38 +83,24 @@ impl Upgrade {
     }
 }
 
-/// `install.sh` installs into `<root>/bin` beside `<root>/hosts`; `cargo
-/// install` into `<root>/bin` beside `<root>/.crates.toml`.
 fn installation() -> Result<Installation, Error> {
-    let executable = env::current_exe()
-        .and_then(|path| path.canonicalize())
-        .map_err(|error| {
-            Error::new(
-                ErrorKind::Upgrade,
-                format!("cannot locate the hyperpane executable: {error}"),
-                "reinstall hyperpane with install.sh",
-            )
-        })?;
-    let root = executable
-        .parent()
-        .filter(|directory| directory.ends_with("bin"))
-        .and_then(|bin| bin.parent());
-    if let Some(root) = root {
-        if root.join(".crates.toml").is_file() {
-            return Ok(Installation::Cargo(root.to_path_buf()));
-        }
-        if root.join("hosts").is_dir() {
-            return Ok(Installation::Release(root.to_path_buf()));
-        }
-    }
-    Err(Error::new(
-        ErrorKind::Upgrade,
-        format!(
-            "{} was not installed by install.sh or cargo install",
-            executable.display()
-        ),
-        "update the checkout it was built from, or install a release with install.sh",
-    ))
+    let executable = install::executable().map_err(|error| {
+        Error::new(
+            ErrorKind::Upgrade,
+            format!("cannot locate the hyperpane executable: {error}"),
+            "reinstall hyperpane with install.sh",
+        )
+    })?;
+    install::installation(&executable).ok_or_else(|| {
+        Error::new(
+            ErrorKind::Upgrade,
+            format!(
+                "{} was not installed by install.sh or cargo install",
+                executable.display()
+            ),
+            "update the checkout it was built from, or install a release with install.sh",
+        )
+    })
 }
 
 /// The newest stable release, if it is newer than `current` and every asset
