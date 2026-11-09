@@ -3,7 +3,6 @@ use clap::Parser;
 use hyperpane_core::{
     DEFAULT_NAME, Error, ErrorKind, Host, RunConfig, Source,
     bridge::{self, Capabilities, NativeCall},
-    read_script,
 };
 use std::{path::PathBuf, rc::Rc};
 use tao::{
@@ -60,17 +59,7 @@ pub(crate) fn load() -> Result<RunConfig, Error> {
                 "pass the directory that `fusor build` wrote, or --url <address>",
             )
         })?;
-    let scripts = arguments
-        .scripts
-        .iter()
-        .map(|path| read_script(path))
-        .collect::<Result<_, _>>()?;
-    Ok(RunConfig {
-        source,
-        name: arguments.name,
-        scripts,
-        capabilities: Vec::new(),
-    })
+    RunConfig::new(source, arguments.name, &arguments.scripts, Vec::new())
 }
 
 /// Opens the window and runs the event loop until the window closes. Returns

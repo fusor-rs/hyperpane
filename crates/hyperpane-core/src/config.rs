@@ -40,8 +40,7 @@ pub enum Source {
     Url(String),
 }
 
-/// Reads a script to inject, for [`RunConfig::scripts`].
-pub fn read_script(path: &Path) -> Result<String, Error> {
+fn read_script(path: &Path) -> Result<String, Error> {
     fs::read_to_string(path).map_err(|error| {
         Error::new(
             ErrorKind::Configuration,
@@ -52,6 +51,24 @@ pub fn read_script(path: &Path) -> Result<String, Error> {
 }
 
 impl RunConfig {
+    /// Reads the `scripts` to inject from their files.
+    pub fn new(
+        source: Source,
+        name: String,
+        scripts: &[PathBuf],
+        capabilities: Vec<Capability>,
+    ) -> Result<Self, Error> {
+        Ok(Self {
+            source,
+            name,
+            scripts: scripts
+                .iter()
+                .map(|path| read_script(path))
+                .collect::<Result<_, _>>()?,
+            capabilities,
+        })
+    }
+
     /// The configuration in [`BUNDLE_CONFIG`] beside this executable, as an
     /// iOS app bundle holds it.
     pub fn in_bundle() -> Result<Self, Error> {

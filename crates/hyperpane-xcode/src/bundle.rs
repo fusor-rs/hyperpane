@@ -7,7 +7,7 @@ use crate::{
     sign, widget,
 };
 use hyperpane_core::{
-    BUNDLE_CONFIG, Error, ErrorKind, HOST_BINARY, Publication, RunConfig, Source, read_script,
+    BUNDLE_CONFIG, Error, ErrorKind, HOST_BINARY, Publication, RunConfig, Source,
 };
 use std::{
     fs, io,
@@ -120,16 +120,12 @@ impl<'a> Bundle<'a> {
 
 /// What the bundle's `hyperpane.json` holds.
 pub(crate) fn run_config(app: &App) -> Result<RunConfig, Error> {
-    Ok(RunConfig {
-        source: Source::Publication(BUNDLE_PUBLICATION.into()),
-        name: app.name.clone(),
-        scripts: app
-            .scripts
-            .iter()
-            .map(|path| read_script(path))
-            .collect::<Result<_, _>>()?,
-        capabilities: app.ios.declared_capabilities(),
-    })
+    RunConfig::new(
+        Source::Publication(BUNDLE_PUBLICATION.into()),
+        app.name.clone(),
+        &app.scripts,
+        app.ios.declared_capabilities(),
+    )
 }
 
 fn write_bundle(bundle: &Path, info: &str, config: &RunConfig, dist: &Path) -> io::Result<()> {
