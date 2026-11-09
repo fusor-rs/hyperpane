@@ -25,10 +25,11 @@ it does; don't invent scope, features or options beyond the task.
 - `crates/hyperpane-xcode`: building and running iOS apps with Xcode's
   tools, for the CLI: the iOS platforms with their SDKs and Rust targets
   and the oldest iOS (`platform.rs`), the
-  `[package.metadata.hyperpane.ios]` declaration (`declaration.rs`),
-  assembling a bundle (`bundle.rs`) with its `Info.plist`, entitlements,
-  asset catalog and widget extension, linking the host library into it
-  (`link.rs`), signing it and packaging an IPA, the simulator
+  `[package.metadata.hyperpane.ios]` declaration (`declaration.rs`), the
+  app bundle (`bundle.rs`), which owns its build: its `Info.plist` and
+  entitlements, its asset catalog (`bundle/assets.rs`) and widget
+  extension (`bundle/widget.rs`), linking the host library into it
+  (`link.rs`) and signing it. Also packaging an IPA, the simulator
   (`simulator.rs`) and the Xcode checks of `doctor` (`checks.rs`). It
   prints nothing; it returns results and errors.
 - `crates/hyperpane-utils`: small general-purpose functions that the

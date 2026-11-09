@@ -1,6 +1,6 @@
 use crate::{
     App, IosDeclaration, MINIMUM_IOS, Platform,
-    assets::LAUNCH_BACKGROUND,
+    bundle::LAUNCH_BACKGROUND,
     plist::{PlistValue, escape_xml, fill, plist_entries, plist_value},
     sdk::Sdk,
 };

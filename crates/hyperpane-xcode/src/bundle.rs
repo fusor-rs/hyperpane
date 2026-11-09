@@ -1,10 +1,15 @@
+mod assets;
+mod widget;
+
+pub(crate) use assets::LAUNCH_BACKGROUND;
+
 use crate::{
-    HostLibrary, IosDeclaration, Platform, Signing, assets,
+    HostLibrary, IosDeclaration, Platform, Signing,
     entitlements::entitlements,
     info_plist::{INFO_PLIST_FILE, info_plist},
     link,
     sdk::Sdk,
-    sign, widget,
+    sign,
 };
 use hyperpane_core::{
     BUNDLE_CONFIG, Error, ErrorKind, HOST_BINARY, Publication, RunConfig, Source,
@@ -96,15 +101,15 @@ impl<'a> Bundle<'a> {
         remove_previous(bundle, || Ok(bundle.join(BUNDLE_CONFIG).is_file()))?;
         write_bundle(bundle, &self.info, &self.config, self.dist)
             .map_err(|error| cannot_write(bundle, &error, OUT_REMEDY))?;
-        assets::compile(bundle, &self.app.ios, self.platform.sdk())?;
-        widget::build(bundle, self.app, self.platform, self.scratch.path())
+        self.compile_assets()?;
+        self.build_widget()
     }
 
     /// Links the host `library` into the bundle with the app's entitlements.
     pub fn link(&self, library: &HostLibrary) -> Result<(), Error> {
         let mut swiftc = link::swiftc(self.platform);
         swiftc.arg(&library.archive).args(&library.link_flags);
-        widget::link_reload(&mut swiftc, self.app, self.scratch.path())?;
+        self.link_reload(&mut swiftc)?;
         link::link(
             &mut swiftc,
             self.platform,

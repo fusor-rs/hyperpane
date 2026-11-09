@@ -1,9 +1,5 @@
-use crate::{
-    IosDeclaration, MINIMUM_IOS,
-    bundle::{SCRATCH_REMEDY, scratch},
-    declaration::Color,
-    info_plist::INFO_PLIST_FILE,
-};
+use super::{Bundle, SCRATCH_REMEDY};
+use crate::{IosDeclaration, MINIMUM_IOS, declaration::Color, info_plist::INFO_PLIST_FILE};
 use hyperpane_core::{Error, ErrorKind};
 use hyperpane_utils::tool;
 use serde_json::{Value, json};
@@ -21,58 +17,61 @@ const PLIST_BUDDY: &str = "/usr/libexec/PlistBuddy";
 const ACTOOL_REMEDY: &str = "make `icon` a 1024 by 1024 pixel PNG; compiling the asset catalog \
     with actool was last verified with Xcode 27.1";
 
-/// Compiles the icon and the launch background that `ios` declares into the
-/// `Assets.car` of the absolute `bundle` with actool for the `sdk`, and merges
-/// the keys actool reports for them into its `Info.plist`.
-pub(crate) fn compile(bundle: &Path, ios: &IosDeclaration, sdk: &str) -> Result<(), Error> {
-    if ios.icon.is_none() && ios.launch_background.is_none() {
-        return Ok(());
-    }
-    let scratch = scratch()?;
-    let catalog = scratch.path().join(CATALOG);
-    write_catalog(&catalog, ios)?;
-    let mut actool = Command::new("xcrun");
-    actool
-        .args(["actool", "--compile"])
-        .arg(bundle)
-        .args([
-            "--platform",
-            sdk,
-            "--minimum-deployment-target",
-            MINIMUM_IOS,
-        ])
-        .args(["--target-device", "iphone", "--target-device", "ipad"])
-        .arg("--output-partial-info-plist")
-        .arg(scratch.path().join(PARTIAL_INFO_PLIST));
-    if ios.icon.is_some() {
-        actool.args(["--app-icon", APP_ICON]);
-    }
-    tool::capture(actool.arg(&catalog), ErrorKind::Toolchain, ACTOOL_REMEDY)?;
-    let partial = fs::read_to_string(scratch.path().join(PARTIAL_INFO_PLIST)).map_err(|error| {
-        Error::new(
+impl Bundle<'_> {
+    /// Compiles the icon and the launch background that the app declares into
+    /// the bundle's `Assets.car` with actool, and merges the keys actool
+    /// reports for them into its `Info.plist`.
+    pub(super) fn compile_assets(&self) -> Result<(), Error> {
+        let ios = &self.app.ios;
+        if ios.icon.is_none() && ios.launch_background.is_none() {
+            return Ok(());
+        }
+        let scratch = self.scratch.path();
+        let catalog = scratch.join(CATALOG);
+        write_catalog(&catalog, ios)?;
+        let mut actool = Command::new("xcrun");
+        actool
+            .args(["actool", "--compile"])
+            .arg(&self.path)
+            .args([
+                "--platform",
+                self.platform.sdk(),
+                "--minimum-deployment-target",
+                MINIMUM_IOS,
+            ])
+            .args(["--target-device", "iphone", "--target-device", "ipad"])
+            .arg("--output-partial-info-plist")
+            .arg(scratch.join(PARTIAL_INFO_PLIST));
+        if ios.icon.is_some() {
+            actool.args(["--app-icon", APP_ICON]);
+        }
+        tool::capture(actool.arg(&catalog), ErrorKind::Toolchain, ACTOOL_REMEDY)?;
+        let partial = fs::read_to_string(scratch.join(PARTIAL_INFO_PLIST)).map_err(|error| {
+            Error::new(
+                ErrorKind::Toolchain,
+                format!("cannot read the Info.plist keys actool wrote: {error}"),
+                ACTOOL_REMEDY,
+            )
+        })?;
+        if ios.icon.is_some() && !partial.contains(ICONS_KEY) {
+            return Err(Error::new(
+                ErrorKind::Toolchain,
+                "actool declared no app icon for the bundle's Info.plist",
+                ACTOOL_REMEDY,
+            ));
+        }
+        // PlistBuddy runs in the scratch directory; the bundle's path is
+        // absolute, or it would create a new Info.plist there.
+        tool::capture(
+            Command::new(PLIST_BUDDY)
+                .args(["-c", &format!("Merge {PARTIAL_INFO_PLIST}")])
+                .arg(self.path.join(INFO_PLIST_FILE))
+                .current_dir(scratch),
             ErrorKind::Toolchain,
-            format!("cannot read the Info.plist keys actool wrote: {error}"),
             ACTOOL_REMEDY,
         )
-    })?;
-    if ios.icon.is_some() && !partial.contains(ICONS_KEY) {
-        return Err(Error::new(
-            ErrorKind::Toolchain,
-            "actool declared no app icon for the bundle's Info.plist",
-            ACTOOL_REMEDY,
-        ));
+        .map(drop)
     }
-    // PlistBuddy runs in the scratch directory; `bundle` is absolute, or it
-    // would create a new Info.plist there.
-    tool::capture(
-        Command::new(PLIST_BUDDY)
-            .args(["-c", &format!("Merge {PARTIAL_INFO_PLIST}")])
-            .arg(bundle.join(INFO_PLIST_FILE))
-            .current_dir(scratch.path()),
-        ErrorKind::Toolchain,
-        ACTOOL_REMEDY,
-    )
-    .map(drop)
 }
 
 /// An asset catalog as Xcode lays it out, with the declared icon and color.

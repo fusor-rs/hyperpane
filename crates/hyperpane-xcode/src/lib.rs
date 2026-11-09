@@ -3,7 +3,6 @@
 //! bundle with its host linked in, signed and packaged, the simulator and the
 //! Xcode checks of `hyperpane doctor`. It prints nothing; it returns results
 //! and errors.
-mod assets;
 mod bundle;
 mod checks;
 mod declaration;
@@ -16,7 +15,6 @@ mod plist;
 mod sdk;
 mod sign;
 mod simulator;
-mod widget;
 
 pub use bundle::{App, Bundle};
 pub use checks::{CHECKS, Check};
