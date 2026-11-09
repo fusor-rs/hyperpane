@@ -41,6 +41,14 @@ impl Platform {
         }
     }
 
+    /// What swiftc compiles and links for, at the oldest iOS.
+    pub(crate) fn swift_target(&self) -> String {
+        match self {
+            Self::Simulator => format!("arm64-apple-ios{MINIMUM_IOS}-simulator"),
+            Self::Device(_) => format!("arm64-apple-ios{MINIMUM_IOS}"),
+        }
+    }
+
     pub fn rust_target(&self) -> &'static str {
         match self {
             Self::Simulator => IOS_SIMULATOR_TARGET,

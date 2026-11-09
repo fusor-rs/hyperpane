@@ -1,4 +1,4 @@
-use crate::{MINIMUM_IOS, Platform};
+use crate::Platform;
 use hyperpane_core::{Error, ErrorKind};
 use hyperpane_utils::tool;
 use std::{
@@ -23,10 +23,7 @@ pub struct HostLibrary {
 /// `swiftc` for `platform`, which compiles Swift sources and links them with
 /// the libraries given in one step.
 pub(crate) fn swiftc(platform: &Platform) -> Command {
-    let target = match platform {
-        Platform::Simulator => format!("arm64-apple-ios{MINIMUM_IOS}-simulator"),
-        Platform::Device(_) => format!("arm64-apple-ios{MINIMUM_IOS}"),
-    };
+    let target = platform.swift_target();
     let mut swiftc = Command::new("xcrun");
     swiftc.args(["--sdk", platform.sdk(), "swiftc", "-target", &target]);
     swiftc
