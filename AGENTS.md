@@ -189,7 +189,7 @@ remove them before you finish.
 - A type owns its state. Code that changes a type's state is a method of
   that type, and values that every step of a flow needs are fields of the
   value that runs it, not parameters passed side by side (`Bundle`'s
-  build steps, `Run`'s flows). A type whose behaviour spans several
+  build steps, `Run`'s flows). A type whose behavior spans several
   concepts splits its `impl` into child modules, one per concept
   (`bundle/widget.rs`), which keeps its fields private. Per-variant facts
   that an enum's own crate can state are methods of the enum
