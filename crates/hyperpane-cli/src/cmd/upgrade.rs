@@ -49,15 +49,29 @@ impl Upgrade {
         };
         checking.done(&format!("Found hyperpane {version}"));
         let upgrading = report::step(&format!("Upgrading hyperpane {current} to {version}"));
-        let mut command = match &installation {
-            Installation::Release(root) => {
+        let mut command = installation.upgrade(&version);
+        tool::capture(
+            command.stderr(Stdio::inherit()),
+            ErrorKind::Upgrade,
+            UPGRADE_REMEDY,
+        )?;
+        upgrading.done(&format!("Upgraded to hyperpane {version}"));
+        Ok(())
+    }
+}
+
+impl Installation {
+    /// The command that replaces this installation with `version`.
+    fn upgrade(&self, version: &Version) -> Command {
+        match self {
+            Self::Release(root) => {
                 let mut installer = installer();
                 installer
                     .arg(version.to_string())
                     .env("HYPERPANE_INSTALL", root);
                 installer
             }
-            Installation::Cargo(root) => {
+            Self::Cargo(root) => {
                 let mut cargo = Command::new("cargo");
                 cargo
                     .args([
@@ -72,14 +86,7 @@ impl Upgrade {
                     .arg(root);
                 cargo
             }
-        };
-        tool::capture(
-            command.stderr(Stdio::inherit()),
-            ErrorKind::Upgrade,
-            UPGRADE_REMEDY,
-        )?;
-        upgrading.done(&format!("Upgraded to hyperpane {version}"));
-        Ok(())
+        }
     }
 }
 
