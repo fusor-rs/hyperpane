@@ -46,8 +46,8 @@ pub struct Bundle<'a> {
     path: PathBuf,
     info: String,
     config: RunConfig,
-    /// Lives as long as the bundle: `sign` reads the entitlements `link`
-    /// writes here.
+    /// Written by `new` into `scratch`, which lives as long as the bundle.
+    entitlements: PathBuf,
     scratch: TempDir,
 }
 
@@ -66,6 +66,12 @@ impl<'a> Bundle<'a> {
         let out = validate_out(dist, out)?;
         let config = run_config(app)?;
         let info = info_plist(app, platform, &Sdk::installed(platform)?);
+        let scratch = scratch()?;
+        let entitlements = write_scratch(
+            scratch.path(),
+            ENTITLEMENTS_FILE,
+            &entitlements(&app.bundle_id, &app.ios.declared_capabilities()),
+        )?;
         Ok(Self {
             app,
             platform,
@@ -73,7 +79,8 @@ impl<'a> Bundle<'a> {
             path: out.join(format!("{}.app", app.name)),
             info,
             config,
-            scratch: scratch()?,
+            entitlements,
+            scratch,
         })
     }
 
@@ -95,26 +102,20 @@ impl<'a> Bundle<'a> {
 
     /// Links the host `library` into the bundle with the app's entitlements.
     pub fn link(&self, library: &HostLibrary) -> Result<(), Error> {
-        let entitlements = write_scratch(
-            self.scratch.path(),
-            ENTITLEMENTS_FILE,
-            &entitlements(&self.app.bundle_id, &self.app.ios.declared_capabilities()),
-        )?;
         let mut swiftc = link::swiftc(self.platform);
         swiftc.arg(&library.archive).args(&library.link_flags);
         widget::link_reload(&mut swiftc, self.app, self.scratch.path())?;
         link::link(
             &mut swiftc,
             self.platform,
-            &entitlements,
+            &self.entitlements,
             &self.path.join(HOST_BINARY),
         )
     }
 
     /// Signs the linked bundle with the entitlements it was linked with.
     pub fn sign(&self, signing: &Signing) -> Result<(), Error> {
-        let entitlements = self.scratch.path().join(ENTITLEMENTS_FILE);
-        sign::sign(&self.path, signing, &entitlements)
+        sign::sign(&self.path, signing, &self.entitlements)
     }
 }
 
