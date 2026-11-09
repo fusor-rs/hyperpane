@@ -111,28 +111,32 @@ pub fn event(name: &'static str, data: Value) {
 
 /// A new document replaced the page; it receives events once it listens.
 pub fn load_started() {
-    with_bridge(|bridge| {
-        bridge.listening = false;
-        bridge.document += 1;
-    });
+    with_bridge(Bridge::load_started);
 }
 
 /// Reloads after WebKit terminated the page's process, which iOS does to
 /// background apps; the history fallback brings back the current route.
 pub fn terminated() {
-    with_bridge(|bridge| {
-        bridge.listening = false;
-        if let Err(error) = bridge.page.reload() {
+    with_bridge(Bridge::terminated);
+}
+
+impl Bridge {
+    fn load_started(&mut self) {
+        self.listening = false;
+        self.document += 1;
+    }
+
+    fn terminated(&mut self) {
+        self.listening = false;
+        if let Err(error) = self.page.reload() {
             emit(&HostEvent::Error(Error::new(
                 ErrorKind::WebView,
                 format!("cannot reload the page: {error}"),
                 "restart the app",
             )));
         }
-    });
-}
+    }
 
-impl Bridge {
     /// Refuses messages from frames of other origins, such as a third-party
     /// iframe. Returns the capability call to run natively, if any.
     fn receive(&mut self, request: &Request<String>) -> Result<Option<NativeCall>, Error> {

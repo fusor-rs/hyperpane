@@ -185,6 +185,11 @@ remove them before you finish.
 - No boolean parameters that switch behavior. Use two functions or an enum.
 - Make invalid states unrepresentable: enums instead of string tags, no
   `Option<Option<T>>`, no paired `Option`s.
+- State that UIKit or WebKit callbacks reach lives in one `thread_local!`
+  owner in the module that handles them (`bridge`, `push`, `scene`):
+  those callbacks carry no Rust context to pass a handle through. Code
+  that calls out of the owner into a capability releases its borrow
+  first, because a capability may answer at once.
 - Default visibility is private, then `pub(crate)`. `pub` only for the API
   another workspace crate uses, declared or re-exported in its `lib.rs`;
   `hyperpane-apple` exports only `start`.
