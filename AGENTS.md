@@ -186,6 +186,18 @@ remove them before you finish.
 - No boolean parameters that switch behavior. Use two functions or an enum.
 - Make invalid states unrepresentable: enums instead of string tags, no
   `Option<Option<T>>`, no paired `Option`s.
+- A type owns its state. Code that changes a type's state is a method of
+  that type, and values that every step of a flow needs are fields of the
+  value that runs it, not parameters passed side by side (`Bundle`'s
+  build steps, `Run`'s flows). A type whose behaviour spans several
+  concepts splits its `impl` into child modules, one per concept
+  (`bundle/widget.rs`), which keeps its fields private. Per-variant facts
+  that an enum's own crate can state are methods of the enum
+  (`Platform::sdk`, `Installation::upgrade`).
+- Free functions are for pure transforms of their arguments, for steps
+  and flows whose inputs are all given (running a tool, finding the
+  host), and for entry points. Don't wrap them in a type, and don't add a
+  type that holds one value or exists for one function.
 - State that UIKit or WebKit callbacks reach lives in one `thread_local!`
   owner in the module that handles them (`bridge`, `push`, `scene`):
   those callbacks carry no Rust context to pass a handle through. Code

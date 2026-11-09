@@ -43,72 +43,67 @@ pub(crate) struct Run {
 
 impl Run {
     pub(super) fn run(self) -> Result<(), Error> {
-        let timeout = self.timeout.map(Duration::from_secs);
-        let host_binary = self.host.host_binary.as_deref();
         report::banner(if self.ios {
             "iOS Simulator"
         } else {
             "macOS window"
         });
-        if let Some(url) = self.url {
+        if let Some(url) = &self.url {
             let app = self.app.declared(Declaration::default());
-            return mac(&["--url".into(), url.into()], &app, host_binary, timeout);
+            return self.in_window(&["--url".into(), url.into()], &app);
         }
         let (dist, declaration) = self.project.built()?;
         let app = self.app.declared(declaration);
         if self.ios {
-            return ios(&dist, &app, host_binary, self.simulator.as_deref(), timeout);
+            return self.in_simulator(&dist, &app);
         }
-        mac(&[dist.into()], &app, host_binary, timeout)
+        self.in_window(&[dist.into()], &app)
     }
-}
 
-/// Opens the host in a macOS window. `page` is the directory `fusor build`
-/// wrote, or `--url` and a development server address.
-fn mac(
-    page: &[OsString],
-    app: &App,
-    host_binary: Option<&Path>,
-    timeout: Option<Duration>,
-) -> Result<(), Error> {
-    let mut command = Command::new(host::executable(host_binary, host::MAC_TARGET)?);
-    command.args(page).arg("--name").arg(&app.name);
-    for script in &app.scripts {
-        command.arg("--script").arg(script);
+    /// Opens the host in a macOS window. `page` is the directory `fusor build`
+    /// wrote, or `--url` and a development server address.
+    fn in_window(&self, page: &[OsString], app: &App) -> Result<(), Error> {
+        let host_binary = self.host.host_binary.as_deref();
+        let mut command = Command::new(host::executable(host_binary, host::MAC_TARGET)?);
+        command.args(page).arg("--name").arg(&app.name);
+        for script in &app.scripts {
+            command.arg("--script").arg(script);
+        }
+        let child = command.stdout(Stdio::piped()).spawn().map_err(|error| {
+            Error::new(
+                ErrorKind::Host,
+                format!("cannot start the host: {error}"),
+                HOST_REMEDY,
+            )
+        })?;
+        report::done(&format!("Opened {}", app.name));
+        relay(child, self.timeout(), || Ok(()))
     }
-    let child = command.stdout(Stdio::piped()).spawn().map_err(|error| {
-        Error::new(
-            ErrorKind::Host,
-            format!("cannot start the host: {error}"),
-            HOST_REMEDY,
-        )
-    })?;
-    report::done(&format!("Opened {}", app.name));
-    relay(child, timeout, || Ok(()))
-}
 
-/// Bundles the output, installs it in the iOS Simulator and launches it.
-fn ios(
-    dist: &Path,
-    app: &App,
-    host_binary: Option<&Path>,
-    simulator: Option<&str>,
-    timeout: Option<Duration>,
-) -> Result<(), Error> {
-    let out = std::env::temp_dir().join("hyperpane");
-    let bundle = bundle::ios(dist, app, host_binary, &Platform::Simulator, &out)?;
-    let simulator = Simulator::select(simulator)?;
-    let booting = report::step(&format!("Booting {simulator}"));
-    simulator.boot()?;
-    booting.done(&format!("Booted {simulator}"));
-    let installing = report::step(&format!("Installing {}.app", app.name));
-    simulator.install(&bundle)?;
-    installing.done(&format!("Installed {}.app", app.name));
-    let console = simulator.launch(&app.bundle_id)?;
-    report::done(&format!("Launched {} on {simulator}", app.name));
-    report::field("App", &app.bundle_id);
-    report::field("UDID", simulator.udid());
-    relay(console, timeout, || simulator.terminate(&app.bundle_id))
+    /// Bundles the output, installs it in the iOS Simulator and launches it.
+    fn in_simulator(&self, dist: &Path, app: &App) -> Result<(), Error> {
+        let out = std::env::temp_dir().join("hyperpane");
+        let host_binary = self.host.host_binary.as_deref();
+        let bundle = bundle::ios(dist, app, host_binary, &Platform::Simulator, &out)?;
+        let simulator = Simulator::select(self.simulator.as_deref())?;
+        let booting = report::step(&format!("Booting {simulator}"));
+        simulator.boot()?;
+        booting.done(&format!("Booted {simulator}"));
+        let installing = report::step(&format!("Installing {}.app", app.name));
+        simulator.install(&bundle)?;
+        installing.done(&format!("Installed {}.app", app.name));
+        let console = simulator.launch(&app.bundle_id)?;
+        report::done(&format!("Launched {} on {simulator}", app.name));
+        report::field("App", &app.bundle_id);
+        report::field("UDID", simulator.udid());
+        relay(console, self.timeout(), || {
+            simulator.terminate(&app.bundle_id)
+        })
+    }
+
+    fn timeout(&self) -> Option<Duration> {
+        self.timeout.map(Duration::from_secs)
+    }
 }
 
 /// Prints the child's output line by line until it exits. After `timeout`,

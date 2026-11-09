@@ -73,17 +73,19 @@ pub(crate) struct HostOptions {
 }
 
 impl AppOptions {
-    pub(crate) fn declared(self, declaration: Declaration) -> App {
+    pub(crate) fn declared(&self, declaration: Declaration) -> App {
         App {
             name: self
                 .name
+                .clone()
                 .or(declaration.name)
                 .unwrap_or_else(|| DEFAULT_NAME.to_owned()),
             bundle_id: self
                 .bundle_id
+                .clone()
                 .or(declaration.bundle_id)
                 .unwrap_or_else(|| DEFAULT_BUNDLE_ID.to_owned()),
-            scripts: self.scripts,
+            scripts: self.scripts.clone(),
             ios: declaration.ios,
         }
     }
