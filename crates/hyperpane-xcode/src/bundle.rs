@@ -242,17 +242,13 @@ pub(crate) fn scratch() -> Result<TempDir, Error> {
 
 /// Writes `contents` to `file` in the scratch `directory`, where a tool
 /// reads it.
-pub(crate) fn write_scratch(
-    directory: &Path,
-    file: &str,
-    contents: &str,
-) -> Result<PathBuf, Error> {
+fn write_scratch(directory: &Path, file: &str, contents: &str) -> Result<PathBuf, Error> {
     let path = directory.join(file);
     fs::write(&path, contents).map_err(|error| cannot_write(&path, &error, SCRATCH_REMEDY))?;
     Ok(path)
 }
 
-pub(crate) fn cannot_write(path: &Path, error: &io::Error, remedy: &str) -> Error {
+fn cannot_write(path: &Path, error: &io::Error, remedy: &str) -> Error {
     Error::new(
         ErrorKind::Bundle,
         format!("cannot write {}: {error}", path.display()),
