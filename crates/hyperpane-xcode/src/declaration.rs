@@ -26,17 +26,39 @@ impl IosDeclaration {
         self.capabilities.iter().copied().chain(widget).collect()
     }
 
-    /// Checks that `push` configures a declared push capability.
+    /// Checks that `push` configures a declared push capability, and that
+    /// each capability that asks the person for access has the usage
+    /// description iOS shows them.
     pub fn validate(&self) -> Result<(), Error> {
-        if self.push.is_none() || self.capabilities.contains(&Capability::Push) {
-            return Ok(());
+        if self.push.is_some() && !self.capabilities.contains(&Capability::Push) {
+            return Err(Error::new(
+                ErrorKind::Configuration,
+                "[package.metadata.hyperpane.ios.push] configures push, which the app does not \
+                    declare",
+                format!(
+                    "declare {} in [package.metadata.hyperpane.ios]",
+                    Capability::Push.declaration()
+                ),
+            ));
         }
+        let missing = self.capabilities.iter().find_map(|&capability| {
+            let usage = required_usage(capability)?;
+            (!self.usage.contains_key(&usage)).then_some((capability, usage))
+        });
+        let Some((capability, usage)) = missing else {
+            return Ok(());
+        };
         Err(Error::new(
             ErrorKind::Configuration,
-            "[package.metadata.hyperpane.ios.push] configures push, which the app does not declare",
             format!(
-                "declare {} in [package.metadata.hyperpane.ios]",
-                Capability::Push.declaration()
+                "the {} capability needs the usage description {}, which the app does not \
+                    declare",
+                capability.name(),
+                usage.info_key()
+            ),
+            format!(
+                "add {} = \"<why the app asks>\" to [package.metadata.hyperpane.ios.usage]",
+                usage.key()
             ),
         ))
     }
@@ -109,6 +131,17 @@ pub(crate) enum Usage {
 }
 
 impl Usage {
+    /// Its key in `[package.metadata.hyperpane.ios.usage]`.
+    fn key(self) -> &'static str {
+        match self {
+            Self::Camera => "camera",
+            Self::Microphone => "microphone",
+            Self::Location => "location",
+            Self::FaceId => "face-id",
+            Self::PhotoLibraryAdd => "photo-library-add",
+        }
+    }
+
     /// The Info.plist key that carries the description.
     pub(crate) fn info_key(self) -> &'static str {
         match self {
@@ -117,6 +150,61 @@ impl Usage {
             Self::Location => "NSLocationWhenInUseUsageDescription",
             Self::FaceId => "NSFaceIDUsageDescription",
             Self::PhotoLibraryAdd => "NSPhotoLibraryAddUsageDescription",
+        }
+    }
+}
+
+/// The usage description iOS shows when `capability` asks the person for
+/// access; without it, iOS refuses the request.
+fn required_usage(capability: Capability) -> Option<Usage> {
+    match capability {
+        Capability::Location => Some(Usage::Location),
+        Capability::Biometrics => Some(Usage::FaceId),
+        Capability::Push
+        | Capability::Widget
+        | Capability::Clipboard
+        | Capability::Haptics
+        | Capability::Keychain
+        | Capability::Device
+        | Capability::Settings => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::IosDeclaration;
+    use hyperpane_core::{Error, ErrorKind};
+    use serde_json::json;
+
+    #[test]
+    fn capabilities_get_what_they_need_from_the_declaration() {
+        let undeclared_push = Error::new(
+            ErrorKind::Configuration,
+            "[package.metadata.hyperpane.ios.push] configures push, which the app does not declare",
+            "declare capabilities = [\"push\"] in [package.metadata.hyperpane.ios]",
+        );
+        let no_face_id = Error::new(
+            ErrorKind::Configuration,
+            "the biometrics capability needs the usage description NSFaceIDUsageDescription, \
+                which the app does not declare",
+            "add face-id = \"<why the app asks>\" to [package.metadata.hyperpane.ios.usage]",
+        );
+        let located =
+            json!({ "capabilities": ["location"], "usage": { "location": "Finds stores." } });
+        for (ios, expected) in [
+            (
+                json!({ "capabilities": ["push"], "push": { "background": true } }),
+                Ok(()),
+            ),
+            (
+                json!({ "push": { "background": true } }),
+                Err(undeclared_push),
+            ),
+            (json!({ "capabilities": ["biometrics"] }), Err(no_face_id)),
+            (located, Ok(())),
+        ] {
+            let declaration: IosDeclaration = serde_json::from_value(ios).unwrap();
+            assert_eq!(declaration.validate(), expected);
         }
     }
 }

@@ -119,7 +119,7 @@ hyperpane upgrade
 | --- | --- |
 | [The host's contract](docs/consumption.md) | What the host reads from fusor's output, how it serves it, the loopback rule, the bridge and the JSON events |
 | [iOS](docs/ios.md) | Declaring the app, the host library and its link step, the app bundle, every `Info.plist` key, the simulator flow, how the app feels, and what your HTML must do |
-| [Capabilities](docs/capabilities.md) | Native features a page calls through the bridge: push notifications, a home-screen widget, the clipboard, haptics, the keychain, device and app info, and Settings |
+| [Capabilities](docs/capabilities.md) | Native features a page calls through the bridge: push notifications, a home-screen widget, the clipboard, haptics, the keychain, device and app info, Settings, location and biometrics |
 | [Contributing](CONTRIBUTING.md) | Setup, checks, the fusor checkout the tests use, and releasing |
 
 ## Status and known limitations
@@ -140,6 +140,8 @@ hyperpane is v0.1 and experimental. Until 1.0, each minor release may change the
 | Widget | iPhone Simulator: registration and `widget.update` in CI; the widget on the home screen by hand; not verified on devices or HomeView ([capabilities](docs/capabilities.md#widgets)) |
 | Clipboard, haptics, keychain, device and app info | iPhone Simulator: every call in CI; reading another app's text and feeling haptics on a device by hand ([capabilities](docs/capabilities.md)) |
 | Opening Settings | iPhone Simulator, by hand |
+| Location | iPhone Simulator: a granted position in CI; the permission alert by hand |
+| Biometrics | iPhone Simulator: Face ID status in CI; authenticating by hand |
 | Mac Catalyst, visionOS | Not supported |
 
 **Not supported yet:**

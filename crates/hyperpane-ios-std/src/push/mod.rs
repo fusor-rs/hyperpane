@@ -1,7 +1,7 @@
 mod categories;
 
+use crate::answer_on_main;
 use block2::{DynBlock, RcBlock};
-use dispatch2::DispatchQueue;
 use hyperpane_core::{
     Error, ErrorKind, HostEvent, NotificationCategory,
     bridge::{self, CallId, Launch, NativeCall, NotificationResponse},
@@ -362,10 +362,4 @@ fn failure(error: *mut NSError, call: &str) -> Option<Error> {
         format!("{call} failed: {}", error.localizedDescription()),
         FAILURE_REMEDY,
     ))
-}
-
-/// UserNotifications may run completion handlers on another queue, and the
-/// bridge lives on the main thread.
-fn answer_on_main(id: CallId, result: Result<Value, Error>) {
-    DispatchQueue::main().exec_async(move || bridge::answer(id, result));
 }

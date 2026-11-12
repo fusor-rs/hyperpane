@@ -5,6 +5,7 @@
   const SAVED = 'hyperpane-probe';
   const PUSHED = 'hyperpane-probe-push';
   const CLIPBOARD = 'Copied by the consumer probe';
+  const IOS = /iPhone|iPad/.test(navigator.userAgent);
   const DEADLINE_MS = 15000;
   const errors = [];
   for (const level of ['error', 'warn']) {
@@ -82,7 +83,7 @@
       launch: await hyperpane.call('app.launch'),
       unknown: await hyperpane.call('consumer.unknown')
         .then((ok) => ({ ok }), (error) => ({ kind: error.kind })),
-      platform: /iPhone|iPad/.test(navigator.userAgent) ? 'ios' : 'macos',
+      platform: IOS ? 'ios' : 'macos',
     };
   };
 
@@ -111,6 +112,22 @@
     await hyperpane.call('keychain.delete', { key: 'probe' });
     return [first, second, await value()];
   };
+  // The test grants location while the page runs; until then location.current is refused.
+  const position = async () => {
+    const deadline = performance.now() + DEADLINE_MS;
+    for (;;) {
+      try {
+        return await hyperpane.call('location.current');
+      } catch (error) {
+        if (!IOS || performance.now() > deadline) throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  };
+  const locate = async () => {
+    const { latitude, longitude } = await position();
+    return { latitude, longitude, ...(await hyperpane.call('location.requestPermission')) };
+  };
   // The consumer leaves `settings` undeclared, so its call shows the undeclared error.
   const capabilities = async () => ({
     push: await push(),
@@ -126,6 +143,8 @@
       hyperpane.call('haptics.selection'),
     ])),
     settings: await settle(hyperpane.call('settings.open')),
+    location: await settle(locate()),
+    biometrics: await settle(hyperpane.call('biometrics.status')),
   });
 
   window.addEventListener('load', async () => {

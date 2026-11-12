@@ -39,7 +39,7 @@ service-extension = true
 | `bundle-id` | `build.fusor.hyperpane` | `CFBundleIdentifier`. |
 | `ios.capabilities` | none | The native capabilities the page calls, and their entitlements; see [capabilities.md](capabilities.md). |
 | `ios.url-schemes` | none | `CFBundleURLTypes`: URLs with these schemes open the app. |
-| `ios.usage` | none | One usage description per key, which iOS shows when it asks the person for access (table below). |
+| `ios.usage` | none | One usage description per key, which iOS shows when it asks the person for access (table below). The `location` and `biometrics` capabilities need theirs. |
 | `ios.icon` | none | The app icon: one 1024 by 1024 pixel PNG, relative to `Cargo.toml`. Without one, iOS shows a blank icon. |
 | `ios.launch-background` | none | The color iOS shows while the app launches, written `#RRGGBB`. Without one, the launch screen shows the system background. |
 | `ios.widget` | none | A home-screen widget whose gallery name is `name` and whose content the page writes ([Extensions](#extensions), [capabilities.md](capabilities.md#widgets)). |
@@ -49,8 +49,8 @@ service-extension = true
 | --- | --- |
 | `camera` | `NSCameraUsageDescription` |
 | `microphone` | `NSMicrophoneUsageDescription` |
-| `location` | `NSLocationWhenInUseUsageDescription` |
-| `face-id` | `NSFaceIDUsageDescription` |
+| `location` | `NSLocationWhenInUseUsageDescription`, which the `location` capability needs |
+| `face-id` | `NSFaceIDUsageDescription`, which the `biometrics` capability needs |
 | `photo-library-add` | `NSPhotoLibraryAddUsageDescription` |
 
 `--name` and `--bundle-id` override the declared values. An unknown key or

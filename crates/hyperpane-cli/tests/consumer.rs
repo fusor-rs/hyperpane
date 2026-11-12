@@ -33,6 +33,8 @@ const EXTENSIONS: [(&str, &str); 2] = [
 const TIMEOUT_SECONDS: &str = "180";
 /// What the probe writes to the pasteboard.
 const CLIPBOARD: &str = "Copied by the consumer probe";
+/// Where the test puts the simulator, as `simctl location` takes it.
+const LOCATION: &str = "52.3676,4.9041";
 /// The remedy of `settings.open`, a call of a capability the consumer does not
 /// declare.
 const UNDECLARED_SETTINGS: &str = "declare capabilities = [\"settings\"] in \
@@ -141,6 +143,16 @@ fn simulator_device() -> Value {
     })
 }
 
+/// The iPhone 18 Pro Max has Face ID, which a simulator may or may not have
+/// enrolled.
+fn assert_face_id(status: &Value) {
+    let enrolled = json!({ "ok": { "available": true, "biometry": "faceID", "error": null } });
+    let not_enrolled = json!({
+        "ok": { "available": false, "biometry": "faceID", "error": "biometryNotEnrolled" },
+    });
+    assert!(*status == enrolled || *status == not_enrolled, "{status}");
+}
+
 /// Checks what both platforms report alike, and returns what the page
 /// reported of its capabilities.
 fn assert_consumer_ran(events: &[Value], device: &str, platform: &str) -> Value {
@@ -221,6 +233,8 @@ fn consumer_runs_in_a_macos_window() {
             "keychain": unavailable("keychain.set"),
             "haptics": unavailable("haptics.impact"),
             "settings": unavailable("settings.open"),
+            "location": unavailable("location.current"),
+            "biometrics": unavailable("biometrics.status"),
         })
     );
 }
@@ -231,11 +245,16 @@ fn consumer_runs_in_the_ios_simulator() {
     let events = run_consumer(&["--ios"], || {
         pasteboard = simctl(&["pbpaste", "booted"]);
         simctl(&["push", "booted", BUNDLE_ID, PUSH_PAYLOAD]);
+        simctl(&["privacy", "booted", "grant", "location", BUNDLE_ID]);
+        simctl(&["location", "booted", "set", LOCATION]);
     });
     let written = simctl(&["pbpaste", "booted"]);
     // The probe writes the simulator's pasteboard, which Simulator.app may sync with the Mac's.
     copy_to_pasteboard(&pasteboard);
-    let capabilities = assert_consumer_ran(&events, "iPhone", "ios");
+    simctl(&["location", "booted", "clear"]);
+    let mut capabilities = assert_consumer_ran(&events, "iPhone", "ios");
+    let biometrics = capabilities.as_object_mut().unwrap().remove("biometrics");
+    assert_face_id(&biometrics.unwrap());
     assert_eq!(
         capabilities,
         json!({
@@ -246,6 +265,7 @@ fn consumer_runs_in_the_ios_simulator() {
             "keychain": { "ok": ["first", "second", null] },
             "haptics": { "ok": [null, null, null] },
             "settings": { "kind": "capability", "remedy": UNDECLARED_SETTINGS },
+            "location": { "ok": { "latitude": 52.3676, "longitude": 4.9041, "granted": true } },
         })
     );
     assert_eq!(written, CLIPBOARD);

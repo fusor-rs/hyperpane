@@ -32,7 +32,9 @@ pub(crate) fn entitlements(bundle_id: &str, capabilities: &[Capability]) -> Stri
                 | Capability::Haptics
                 | Capability::Keychain
                 | Capability::Device
-                | Capability::Settings => None,
+                | Capability::Settings
+                | Capability::Location
+                | Capability::Biometrics => None,
             }),
     );
     entitlements_plist(&entries)

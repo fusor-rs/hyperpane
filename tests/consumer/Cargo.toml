@@ -19,11 +19,15 @@ name = "Consumer"
 bundle-id = "build.fusor.hyperpane.consumer"
 
 [package.metadata.hyperpane.ios]
-capabilities = ["push", "clipboard", "haptics", "keychain", "device"]
+capabilities = ["push", "clipboard", "haptics", "keychain", "device", "location", "biometrics"]
 url-schemes = ["consumer"]
 icon = "icon.png"
 launch-background = "#DF5036"
 widget = { name = "Consumer" }
+
+[package.metadata.hyperpane.ios.usage]
+location = "Shows where the probe runs."
+face-id = "Checks the probe's Face ID status."
 
 [package.metadata.hyperpane.ios.push]
 background = true

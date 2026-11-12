@@ -57,6 +57,12 @@ clap = { version = "=4.5.53", features = ["derive"] }
 dispatch2 = { version = "=0.3.1", default-features = false, features = ["std"] }
 http = "=1.5.0"
 objc2 = { version = "=0.6.5", default-features = false, features = ["std"] }
+objc2-core-location = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "CLLocation",
+  "CLLocationManager",
+  "CLLocationManagerDelegate",
+] }
 objc2-core-foundation = { version = "=0.3.2", default-features = false, features = [
   "std",
   "CFData",
@@ -82,6 +88,13 @@ objc2-foundation = { version = "=0.3.2", default-features = false, features = [
   "NSURL",
   "NSUUID",
   "NSUserDefaults",
+] }
+objc2-local-authentication = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "block2",
+  "LABiometryType",
+  "LAContext",
+  "LAError",
 ] }
 objc2-security = { version = "=0.3.2", default-features = false, features = [
   "std",

@@ -57,6 +57,31 @@ export interface DeviceInfo {
   timeZone: string;
 }
 
+/** What `location.current` returns; distances in meters, `timestamp` in milliseconds. */
+export interface Position {
+  latitude: number;
+  longitude: number;
+  accuracy: number;
+  altitude: number | null;
+  altitudeAccuracy: number | null;
+  timestamp: number;
+}
+
+/** What `biometrics.status` returns. */
+export interface BiometricStatus {
+  available: boolean;
+  biometry: 'faceID' | 'touchID' | 'opticID' | 'none';
+  /** Why `available` is false, as `LAError.h` names it. */
+  error: string | null;
+}
+
+/** What `biometrics.authenticate` returns. */
+export interface Authentication {
+  authenticated: boolean;
+  error: string | null;
+  message: string | null;
+}
+
 /** What the widget shows: the arguments of `widget.update`. */
 export interface WidgetDocument {
   title: string;
@@ -88,6 +113,10 @@ export interface Hyperpane {
   call(name: 'keychain.delete', args: { key: string }): Promise<null>;
   call(name: 'device.info'): Promise<DeviceInfo>;
   call(name: 'settings.open'): Promise<{ opened: boolean }>;
+  call(name: 'location.requestPermission'): Promise<{ granted: boolean }>;
+  call(name: 'location.current'): Promise<Position>;
+  call(name: 'biometrics.status'): Promise<BiometricStatus>;
+  call(name: 'biometrics.authenticate', args: { reason: string }): Promise<Authentication>;
   call(name: string, args?: object): Promise<unknown>;
   /** Returns a function that removes `handler`. */
   on(name: 'app.opened', handler: (data: Opened) => void): () => void;

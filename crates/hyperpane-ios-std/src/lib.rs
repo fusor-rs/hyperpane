@@ -15,18 +15,22 @@
     reason = "objc2's class and message macros are used only here and in hyperpane-apple's \
         src/ios/"
 )]
+mod biometrics;
 mod clipboard;
 mod device;
 mod haptics;
 mod keychain;
+mod location;
 pub mod push;
 mod settings;
 mod widget;
 
+use dispatch2::DispatchQueue;
 use hyperpane_core::{
-    Capability,
-    bridge::{self, Capabilities, NativeCall},
+    Capability, Error,
+    bridge::{self, CallId, Capabilities, NativeCall},
 };
+use serde_json::Value;
 
 /// Runs the calls of the capabilities the app declares.
 pub struct IosCapabilities {
@@ -53,6 +57,14 @@ impl Capabilities for IosCapabilities {
             Capability::Keychain => keychain::call(&call),
             Capability::Device => device::call(&call),
             Capability::Settings => settings::call(&call),
+            Capability::Location => location::call(&call),
+            Capability::Biometrics => biometrics::call(&call),
         }
     }
+}
+
+/// Answers call `id` from a framework's completion handler, which may run on
+/// another queue, on the main thread, where the bridge lives.
+fn answer_on_main(id: CallId, result: Result<Value, Error>) {
+    DispatchQueue::main().exec_async(move || bridge::answer(id, result));
 }

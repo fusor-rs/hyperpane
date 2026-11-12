@@ -23,10 +23,14 @@ pub enum Capability {
     Device,
     /// The app's page in the Settings app.
     Settings,
+    /// The device's position.
+    Location,
+    /// Face ID and Touch ID.
+    Biometrics,
 }
 
 impl Capability {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 9] = [
         Self::Push,
         Self::Widget,
         Self::Clipboard,
@@ -34,6 +38,8 @@ impl Capability {
         Self::Keychain,
         Self::Device,
         Self::Settings,
+        Self::Location,
+        Self::Biometrics,
     ];
 
     /// The name that begins the names of its bridge calls, such as
@@ -48,6 +54,8 @@ impl Capability {
             Self::Keychain => "keychain",
             Self::Device => "device",
             Self::Settings => "settings",
+            Self::Location => "location",
+            Self::Biometrics => "biometrics",
         }
     }
 
@@ -60,7 +68,9 @@ impl Capability {
             | Self::Haptics
             | Self::Keychain
             | Self::Device
-            | Self::Settings => format!(r#"capabilities = ["{}"]"#, self.name()),
+            | Self::Settings
+            | Self::Location
+            | Self::Biometrics => format!(r#"capabilities = ["{}"]"#, self.name()),
         }
     }
 

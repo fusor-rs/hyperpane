@@ -13,11 +13,14 @@ The widget is declared by its own table instead, `widget = { name = "…" }`
 ([Widgets](#widgets)).
 
 Declaring one gives the app what it needs from iOS, such as an entitlement,
-and lets the page make the capability's calls. Calls to a capability the app
-does not declare fail with an error of kind `capability` whose remedy names
-the declaration. An unknown name in `ios.capabilities`, `widget` included,
-stops the CLI with a `configuration` error whose remedy shows how each
-capability is declared.
+and lets the page make the capability's calls. A capability that asks the
+person for access needs the usage description iOS shows them, in
+`[package.metadata.hyperpane.ios.usage]` ([ios.md](ios.md#declaring-the-app));
+without it the CLI stops with a `configuration` error that names the key.
+Calls to a capability the app does not declare fail with an error of kind
+`capability` whose remedy names the declaration. An unknown name in
+`ios.capabilities`, `widget` included, stops the CLI with a `configuration`
+error whose remedy shows how each capability is declared.
 
 Capabilities are available on iOS only for now: on macOS every capability call
 fails with an error of kind `capability` whose remedy says so.
@@ -31,6 +34,8 @@ fails with an error of kind `capability` whose remedy says so.
 | [Keychain](#keychain) | `keychain` | `keychain.*` |
 | [Device and app](#device-and-app) | `device` | `device.*` |
 | [Settings](#settings) | `settings` | `settings.*` |
+| [Location](#location) | `location`, with the `location` usage description | `location.*` |
+| [Biometrics](#biometrics) | `biometrics`, with the `face-id` usage description | `biometrics.*` |
 
 ## Push notifications
 
@@ -342,3 +347,67 @@ The app's page lists the permissions it asked for, such as notifications, so
 a page can send the person there after they declined one. Opening Settings
 sends the app to the background, so the page may receive the answer only when
 the person returns.
+
+## Location
+
+Declared as `location`, with a `location` usage description, which iOS shows
+when it asks the person:
+
+```toml
+[package.metadata.hyperpane.ios]
+capabilities = ["location"]
+
+[package.metadata.hyperpane.ios.usage]
+location = "Shows the stores near you."
+```
+
+| Call | Arguments | Result |
+| --- | --- | --- |
+| `location.requestPermission` | none | `{ granted }`: whether the app may use the location while it is in use, once the person answers iOS's alert; later calls answer at once |
+| `location.current` | none | `{ latitude, longitude, accuracy, altitude, altitudeAccuracy, timestamp }`, once iOS has a position |
+
+`accuracy` and `altitudeAccuracy` are in meters; `altitude` and
+`altitudeAccuracy` are `null` when iOS does not know the altitude;
+`timestamp` is in milliseconds since 1970, as `Date` takes it. Without the
+person's permission `location.current` fails with an error of kind
+`capability`, as it does when iOS cannot find a position; if the person
+declined, `settings.open` shows them where to allow it. The host asks only for
+the location while the app is in use, and only for one position at a time:
+there is no tracking and no background location.
+
+**In the simulator.** `xcrun simctl privacy booted grant location <bundle
+id>` grants the permission without the alert, also while the app runs, and
+`xcrun simctl location booted set <latitude>,<longitude>` sets the position
+that `location.current` returns. Answering the alert takes a tap.
+
+## Biometrics
+
+Declared as `biometrics`, with a `face-id` usage description, which iOS shows
+the first time the app uses Face ID:
+
+```toml
+[package.metadata.hyperpane.ios]
+capabilities = ["biometrics"]
+
+[package.metadata.hyperpane.ios.usage]
+face-id = "Unlocks your saved cards."
+```
+
+| Call | Arguments | Result |
+| --- | --- | --- |
+| `biometrics.status` | none | `{ available, biometry, error }` |
+| `biometrics.authenticate` | `{ reason }`: why the app asks, shown with Touch ID | `{ authenticated, error, message }`, once the person has looked or touched, or cancelled |
+
+`biometry` is `faceID`, `touchID`, `opticID` or `none`. `available` says
+whether the app can authenticate now; when it cannot, `error` says why, such
+as `biometryNotEnrolled`, `biometryLockout` or `passcodeNotSet`, and is `null`
+otherwise. A failed authentication answers `authenticated: false` with
+`error`, such as `userCancel`, `userFallback` or `authenticationFailed`, and
+iOS's `message`; the names follow `LAError.h`, and an error it does not list
+is `failed`. Only biometrics authenticate: after failed attempts iOS offers
+a fallback button that answers `userFallback`, and the page decides what
+comes next, such as its own password.
+
+**In the simulator.** The iPhone 18 Pro Max simulator reports `faceID`. Face
+ID starts not enrolled; Simulator.app's Features > Face ID menu enrolls it
+and answers the prompt with a matching or non-matching face.

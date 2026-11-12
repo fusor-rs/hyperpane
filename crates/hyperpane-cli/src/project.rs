@@ -233,8 +233,8 @@ mod tests {
                         capability \"{name}\""
                 ),
                 "list capabilities in [package.metadata.hyperpane.ios] from: push, clipboard, \
-                    haptics, keychain, device, settings; declare the widget with \
-                    widget = { name = \"…\" }",
+                    haptics, keychain, device, settings, location, biometrics; declare the widget \
+                    with widget = { name = \"…\" }",
             )
         };
         let camera = json!({ "ios": { "capabilities": ["camera"] } });
@@ -249,6 +249,7 @@ mod tests {
         });
         let configured = json!({ "ios": { "capabilities": ["push"], "push": push } });
         let undeclared = json!({ "ios": { "push": { "background": true } } });
+
         let undeclared_push = Error::new(
             ErrorKind::Configuration,
             "[package.metadata.hyperpane.ios.push] configures push, which the app does not declare",
