@@ -306,11 +306,11 @@ Each key is a generic password item whose service is `hyperpane` and whose
 account is the key, in the app's keychain access group: the
 `keychain-access-groups` entitlement every hyperpane app has
 ([ios.md](ios.md#entitlements)), so other apps cannot read it. iOS's default
-protection applies: the items are readable while the device is unlocked, stay
-on the device, and are not synced through iCloud Keychain. iOS does not
-promise to delete them with the app, so a reinstalled app may find them. A
-failure answers an error of kind `capability` whose message holds the
-keychain's `OSStatus`.
+protection applies: the items are readable while the device is unlocked, are
+not synced through iCloud Keychain, and move to a new device only with an
+encrypted backup. iOS does not promise to delete them with the app, so a
+reinstalled app may find them. A failure answers an error of kind
+`capability` whose message holds the keychain's `OSStatus`.
 
 **In the simulator.** The keychain works; the consumer test stores, replaces,
 reads and deletes an item.
