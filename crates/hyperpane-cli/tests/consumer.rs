@@ -241,6 +241,7 @@ fn consumer_runs_in_a_macos_window() {
             "share": unavailable("share.show"),
             "photos": unavailable("photos.pick"),
             "files": unavailable("files.pick"),
+            "webAuth": unavailable("webAuth.start"),
         })
     );
 }
@@ -291,6 +292,11 @@ fn consumer_runs_in_the_ios_simulator() {
                 "kind": "capability",
                 "remedy": "use Uniform Type Identifiers, such as public.item, public.image or \
                     com.adobe.pdf",
+            },
+            "webAuth": {
+                "kind": "capability",
+                "remedy": "use the calls and arguments docs/capabilities.md lists under \
+                    \"Web authentication\"",
             },
         })
     );

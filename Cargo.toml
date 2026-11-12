@@ -57,6 +57,11 @@ clap = { version = "=4.5.53", features = ["derive"] }
 dispatch2 = { version = "=0.3.1", default-features = false, features = ["std"] }
 http = "=1.5.0"
 objc2 = { version = "=0.6.5", default-features = false, features = ["std"] }
+objc2-authentication-services = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "block2",
+  "ASWebAuthenticationSession",
+] }
 objc2-core-location = { version = "=0.3.2", default-features = false, features = [
   "std",
   "CLLocation",

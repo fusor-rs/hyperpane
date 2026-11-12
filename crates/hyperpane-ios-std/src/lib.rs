@@ -27,6 +27,7 @@ mod photos;
 pub mod push;
 mod settings;
 mod share;
+mod web_auth;
 mod widget;
 
 use dispatch2::DispatchQueue;
@@ -35,7 +36,7 @@ use hyperpane_core::{
     bridge::{self, CallId, Capabilities, NativeCall},
 };
 use objc2::{MainThreadMarker, rc::Retained};
-use objc2_ui_kit::{UIApplication, UIViewController, UIWindowScene};
+use objc2_ui_kit::{UIApplication, UIViewController, UIWindow, UIWindowScene};
 use serde_json::Value;
 
 /// Runs the calls of the capabilities the app declares.
@@ -68,6 +69,7 @@ impl Capabilities for IosCapabilities {
             Capability::Share => share::call(&call),
             Capability::Photos => photos::call(&call),
             Capability::Files => files::call(&call),
+            Capability::WebAuth => web_auth::call(&call),
         }
     }
 }
@@ -78,23 +80,29 @@ fn answer_on_main(id: CallId, result: Result<Value, Error>) {
     DispatchQueue::main().exec_async(move || bridge::answer(id, result));
 }
 
+/// The key window of the app's window scene, which shows the page.
+fn key_window(main_thread: MainThreadMarker) -> Option<Retained<UIWindow>> {
+    let scenes = UIApplication::sharedApplication(main_thread).connectedScenes();
+    // Scenes other than window scenes, such as CarPlay's, show no page.
+    scenes
+        .iter()
+        .find_map(|scene| scene.downcast::<UIWindowScene>().ok()?.keyWindow())
+}
+
+fn no_window() -> Error {
+    Error::new(
+        ErrorKind::Capability,
+        "the app shows no window to present from",
+        "make the call while the page is on screen",
+    )
+}
+
 /// The view controller that presents a capability's sheet: the topmost one
 /// over the root of the key window.
 fn presenter(main_thread: MainThreadMarker) -> Result<Retained<UIViewController>, Error> {
-    let scenes = UIApplication::sharedApplication(main_thread).connectedScenes();
-    // Scenes other than window scenes, such as CarPlay's, show no page.
-    let window = scenes
-        .iter()
-        .find_map(|scene| scene.downcast::<UIWindowScene>().ok()?.keyWindow());
-    let mut controller = window
+    let mut controller = key_window(main_thread)
         .and_then(|window| window.rootViewController())
-        .ok_or_else(|| {
-            Error::new(
-                ErrorKind::Capability,
-                "the app shows no window to present from",
-                "make the call while the page is on screen",
-            )
-        })?;
+        .ok_or_else(no_window)?;
     while let Some(presented) = controller.presentedViewController() {
         controller = presented;
     }

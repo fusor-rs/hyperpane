@@ -10,6 +10,8 @@ pub enum ErrorKind {
     Host,
     WebView,
     Capability,
+    /// The person cancelled what a capability asked of them.
+    Cancelled,
     Loopback,
     Toolchain,
     Simulator,

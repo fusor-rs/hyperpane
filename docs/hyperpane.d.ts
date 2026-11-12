@@ -133,6 +133,10 @@ export interface Hyperpane {
     name: 'files.pick',
     args?: { types?: string[]; multiple?: boolean },
   ): Promise<{ files: PickedFile[] }>;
+  call(
+    name: 'webAuth.start',
+    args: { url: string; callbackScheme: string },
+  ): Promise<{ url: string }>;
   call(name: string, args?: object): Promise<unknown>;
   /** Returns a function that removes `handler`. */
   on(name: 'app.opened', handler: (data: Opened) => void): () => void;

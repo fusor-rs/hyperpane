@@ -181,7 +181,8 @@ fn required_usage(capability: Capability) -> Option<Usage> {
         | Capability::Settings
         | Capability::Share
         | Capability::Photos
-        | Capability::Files => None,
+        | Capability::Files
+        | Capability::WebAuth => None,
     }
 }
 

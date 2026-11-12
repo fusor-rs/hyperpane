@@ -30,6 +30,7 @@ capabilities = [
   "share",
   "photos",
   "files",
+  "web-auth",
 ]
 url-schemes = ["consumer"]
 remote-origins = ["https://*.local"]

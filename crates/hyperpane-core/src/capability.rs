@@ -33,10 +33,13 @@ pub enum Capability {
     Photos,
     /// Files the person picks with the document picker.
     Files,
+    /// Signing in on a web page in a browser sheet that shares Safari's
+    /// cookies and passkeys.
+    WebAuth,
 }
 
 impl Capability {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Push,
         Self::Widget,
         Self::Clipboard,
@@ -49,11 +52,10 @@ impl Capability {
         Self::Share,
         Self::Photos,
         Self::Files,
+        Self::WebAuth,
     ];
 
-    /// The name that begins the names of its bridge calls, such as
-    /// `push.register`, and, for those declared by name, the name in
-    /// `ios.capabilities`.
+    /// Its name in `ios.capabilities`, for those declared by name.
     pub fn name(self) -> &'static str {
         match self {
             Self::Push => "push",
@@ -68,6 +70,16 @@ impl Capability {
             Self::Share => "share",
             Self::Photos => "photos",
             Self::Files => "files",
+            Self::WebAuth => "web-auth",
+        }
+    }
+
+    /// The name that begins the names of its bridge calls, such as
+    /// `push.register`.
+    fn call_prefix(self) -> &'static str {
+        match self {
+            Self::WebAuth => "webAuth",
+            _ => self.name(),
         }
     }
 
@@ -85,7 +97,8 @@ impl Capability {
             | Self::Biometrics
             | Self::Share
             | Self::Photos
-            | Self::Files => format!(r#"capabilities = ["{}"]"#, self.name()),
+            | Self::Files
+            | Self::WebAuth => format!(r#"capabilities = ["{}"]"#, self.name()),
         }
     }
 
@@ -98,7 +111,9 @@ impl Capability {
     /// The capability a bridge call such as `push.register` belongs to.
     pub(crate) fn of_call(call: &str) -> Option<Self> {
         let (prefix, _) = call.split_once('.')?;
-        Self::named(prefix)
+        Self::ALL
+            .into_iter()
+            .find(|capability| capability.call_prefix() == prefix)
     }
 }
 

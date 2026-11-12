@@ -39,6 +39,7 @@ fails with an error of kind `capability` whose remedy says so.
 | [Share](#share) | `share` | `share.*` |
 | [Photos](#photos) | `photos` | `photos.*` |
 | [Files](#files) | `files` | `files.*` |
+| [Web authentication](#web-authentication) | `web-auth` | `webAuth.*` |
 
 ## Push notifications
 
@@ -474,3 +475,40 @@ so the page gets their contents without access to the originals.
 **In the simulator.** The share sheet, the photo picker and the document
 picker show, and choosing in them takes taps; the simulator's photo library
 has sample photos.
+
+## Web authentication
+
+Declared as `web-auth`. Signing in on a web page, such as with a passkey, in
+iOS's web authentication sheet, `ASWebAuthenticationSession`, which ends when
+the page redirects to a callback URL with the app's chosen scheme.
+
+| Call | Arguments | Result |
+| --- | --- | --- |
+| `webAuth.start` | `{ url, callbackScheme }`: the `https` URL to open, and the scheme of the callback URL that ends the sign-in | `{ url }`: the callback URL, once the page redirects to it |
+
+```js
+const { url } = await hyperpane.call('webAuth.start', {
+  url: 'https://kitchen.local/sign-in?return=station-auth://done',
+  callbackScheme: 'station-auth',
+});
+const code = new URL(url).searchParams.get('code');
+```
+
+The sheet shows over the app's window. It is not ephemeral: it shares
+Safari's cookies, so the person's passkeys and saved sign-ins work and a
+sign-in lasts across sessions, and it trusts the certificates Safari trusts,
+such as a private certificate authority the person installed
+([ios.md](ios.md#remote-origins)). In exchange iOS first asks the person
+whether the app may use the site to sign in.
+
+When the person cancels, in iOS's alert or in the sheet, the call rejects
+with an error of kind `cancelled`, the message `the person cancelled the
+sign-in` and the remedy `call webAuth.start again when the person wants to
+sign in`. It rejects with kind `capability` for a `url` that is not `https`,
+while another `webAuth.start` waits, and when iOS ends the session with
+another error, whose description the message holds. Each call answers once.
+The callback scheme needs no entry in `url-schemes`: the sheet catches the
+redirect itself.
+
+**In the simulator.** The sheet and iOS's alert show; answering them takes
+taps in Simulator.app.

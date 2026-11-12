@@ -166,8 +166,9 @@ Navigations inside the page, such as fusor's router, keep listening.
 The host injects its scripts into every page the web view shows, so pages of
 declared remote origins get `window.hyperpane` too. It accepts messages only
 from frames whose URL is on one of the app's origins. A message from any other
-frame, such as an `about:srcdoc` or third-party iframe, is refused with an `error` event of kind `web-view` that names the
-frame's origin, and gets no answer; wry drops messages from `blob:` and
+frame, such as an `about:srcdoc` or third-party iframe, is refused with an
+`error` event of kind `web-view` that names the frame's origin, and gets no
+answer; wry drops messages from `blob:` and
 `data:` frames before they reach the host. A message of no known shape gets an
 `error` event too and is otherwise ignored.
 
@@ -212,10 +213,12 @@ else:
 ```
 
 `kind` is one of `configuration`, `publication`, `host`, `web-view`,
-`capability`, `loopback`, `toolchain`, `simulator`, `bundle` and `upgrade`.
-`capability` is the kind of a refused bridge call (above), which the page
-receives as the rejection of `hyperpane.call`; the host prints it as an event
-only when it cannot read a notification's payload.
+`capability`, `cancelled`, `loopback`, `toolchain`, `simulator`, `bundle` and
+`upgrade`. `capability` is the kind of a refused bridge call (above), which
+the page receives as the rejection of `hyperpane.call`; the host prints it as
+an event only when it cannot read a notification's payload. `cancelled`
+rejects a call whose sheet the person cancelled
+([capabilities.md](capabilities.md#web-authentication)) and is never printed.
 Standard error carries diagnostics for people, such as a failed loopback
 request, and is not part of the contract.
 

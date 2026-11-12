@@ -153,6 +153,8 @@
     share: await settle(hyperpane.call('share.show', {})),
     photos: await settle(hyperpane.call('photos.pick', { limit: -1 })),
     files: await settle(hyperpane.call('files.pick', { types: ['hyperpane.unknown'] })),
+    webAuth: await settle(
+      hyperpane.call('webAuth.start', { url: 'http://example.com/', callbackScheme: 'consumer' })),
   });
 
   window.addEventListener('load', async () => {

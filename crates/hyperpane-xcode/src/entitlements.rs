@@ -37,7 +37,8 @@ pub(crate) fn entitlements(bundle_id: &str, capabilities: &[Capability]) -> Stri
                 | Capability::Biometrics
                 | Capability::Share
                 | Capability::Photos
-                | Capability::Files => None,
+                | Capability::Files
+                | Capability::WebAuth => None,
             }),
     );
     entitlements_plist(&entries)
