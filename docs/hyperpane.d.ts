@@ -41,6 +41,22 @@ export interface Schedule {
   data?: Record<string, unknown>;
 }
 
+/** What `device.info` returns. */
+export interface DeviceInfo {
+  model: string;
+  systemName: string;
+  systemVersion: string;
+  idiom: 'phone' | 'pad' | 'other';
+  simulator: boolean;
+  appName: string | null;
+  appVersion: string | null;
+  build: string | null;
+  bundleId: string | null;
+  locale: string;
+  languages: string[];
+  timeZone: string;
+}
+
 /** What the widget shows: the arguments of `widget.update`. */
 export interface WidgetDocument {
   title: string;
@@ -59,6 +75,19 @@ export interface Hyperpane {
   call(name: 'push.schedule', args: Schedule): Promise<null>;
   call(name: 'widget.update', args: WidgetDocument): Promise<null>;
   call(name: 'widget.clear'): Promise<null>;
+  call(name: 'clipboard.read'): Promise<{ text: string | null }>;
+  call(name: 'clipboard.write', args: { text: string }): Promise<null>;
+  call(
+    name: 'haptics.impact',
+    args?: { style?: 'light' | 'medium' | 'heavy' | 'soft' | 'rigid' },
+  ): Promise<null>;
+  call(name: 'haptics.notification', args: { type: 'success' | 'warning' | 'error' }): Promise<null>;
+  call(name: 'haptics.selection'): Promise<null>;
+  call(name: 'keychain.get', args: { key: string }): Promise<{ value: string | null }>;
+  call(name: 'keychain.set', args: { key: string; value: string }): Promise<null>;
+  call(name: 'keychain.delete', args: { key: string }): Promise<null>;
+  call(name: 'device.info'): Promise<DeviceInfo>;
+  call(name: 'settings.open'): Promise<{ opened: boolean }>;
   call(name: string, args?: object): Promise<unknown>;
   /** Returns a function that removes `handler`. */
   on(name: 'app.opened', handler: (data: Opened) => void): () => void;

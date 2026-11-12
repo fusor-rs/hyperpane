@@ -150,7 +150,7 @@ Xcode 27.1.
 | Entitlement | Value | When |
 | --- | --- | --- |
 | `application-identifier` | the bundle identifier | Always, as Xcode does for the simulator without a team. |
-| `keychain-access-groups` | an array holding the bundle identifier | Always, likewise. |
+| `keychain-access-groups` | an array holding the bundle identifier | Always, likewise; the `keychain` capability keeps its items in this group. |
 | `aps-environment` | `development` | With the `push` capability. |
 | `com.apple.security.application-groups` | an array holding `group.` and the bundle identifier | With `ios.widget`, for the app and for its widget. |
 

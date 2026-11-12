@@ -13,26 +13,54 @@ pub enum Capability {
     Push,
     /// A WidgetKit widget that shows what the page writes.
     Widget,
+    /// Text on the system pasteboard.
+    Clipboard,
+    /// Taps and buzzes of the Taptic Engine.
+    Haptics,
+    /// Strings kept in the app's keychain.
+    Keychain,
+    /// What the device and the app are.
+    Device,
+    /// The app's page in the Settings app.
+    Settings,
 }
 
 impl Capability {
-    pub const ALL: [Self; 2] = [Self::Push, Self::Widget];
+    pub const ALL: [Self; 7] = [
+        Self::Push,
+        Self::Widget,
+        Self::Clipboard,
+        Self::Haptics,
+        Self::Keychain,
+        Self::Device,
+        Self::Settings,
+    ];
 
     /// The name that begins the names of its bridge calls, such as
     /// `push.register`, and, for those declared by name, the name in
     /// `ios.capabilities`.
-    pub(crate) fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::Push => "push",
             Self::Widget => "widget",
+            Self::Clipboard => "clipboard",
+            Self::Haptics => "haptics",
+            Self::Keychain => "keychain",
+            Self::Device => "device",
+            Self::Settings => "settings",
         }
     }
 
     /// How `[package.metadata.hyperpane.ios]` declares it.
-    pub fn declaration(self) -> &'static str {
+    pub fn declaration(self) -> String {
         match self {
-            Self::Push => r#"capabilities = ["push"]"#,
-            Self::Widget => r#"widget = { name = "…" }"#,
+            Self::Widget => r#"widget = { name = "…" }"#.to_owned(),
+            Self::Push
+            | Self::Clipboard
+            | Self::Haptics
+            | Self::Keychain
+            | Self::Device
+            | Self::Settings => format!(r#"capabilities = ["{}"]"#, self.name()),
         }
     }
 

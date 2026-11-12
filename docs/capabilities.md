@@ -22,6 +22,16 @@ capability is declared.
 Capabilities are available on iOS only for now: on macOS every capability call
 fails with an error of kind `capability` whose remedy says so.
 
+| Capability | Declared as | Calls |
+| --- | --- | --- |
+| [Push notifications](#push-notifications) | `push` | `push.*` |
+| [Widgets](#widgets) | `widget = { name = "…" }` | `widget.*` |
+| [Clipboard](#clipboard) | `clipboard` | `clipboard.*` |
+| [Haptics](#haptics) | `haptics` | `haptics.*` |
+| [Keychain](#keychain) | `keychain` | `keychain.*` |
+| [Device and app](#device-and-app) | `device` | `device.*` |
+| [Settings](#settings) | `settings` | `settings.*` |
+
 ## Push notifications
 
 Declared as `push`. Notifications from APNs and scheduled by the app, their
@@ -238,3 +248,97 @@ App Group, which hyperpane does not embed yet ([ios.md](ios.md#devices)).
 
 Not supported: other widget families, configurable and interactive widgets,
 Live Activities, and widgets on macOS.
+
+## Clipboard
+
+Declared as `clipboard`. Text on the system pasteboard, which every app
+shares.
+
+| Call | Arguments | Result |
+| --- | --- | --- |
+| `clipboard.read` | none | `{ text }`: the pasteboard's text, or `null` when it holds none |
+| `clipboard.write` | `{ text }` | `null`, once the pasteboard holds `text` |
+
+Reading what another app put on the pasteboard needs the person's consent:
+iOS asks them to allow pasting, and `clipboard.read` answers `null` while it
+asks. Reading what the app wrote needs none, and neither does pasting into a
+text field of the page with the keyboard's Paste.
+
+**In the simulator.** `clipboard.write` writes the simulator's pasteboard,
+which `xcrun simctl pbpaste booted` prints. Text from `xcrun simctl pbcopy
+booted` came from another source, so reading it shows iOS's prompt and
+answers `null`.
+
+## Haptics
+
+Declared as `haptics`. Taps and buzzes of the Taptic Engine.
+
+| Call | Arguments | Result |
+| --- | --- | --- |
+| `haptics.impact` | `{ style }`: `light`, `medium` (when left out), `heavy`, `soft` or `rigid` | `null` |
+| `haptics.notification` | `{ type }`: `success`, `warning` or `error` | `null` |
+| `haptics.selection` | none | `null` |
+
+Devices without a Taptic Engine, such as iPads, and the simulator answer the
+same and play nothing, as does an iPhone whose System Haptics are off in
+Settings.
+
+## Keychain
+
+Declared as `keychain`. Strings the keychain keeps encrypted, for secrets such
+as a session token.
+
+| Call | Arguments | Result |
+| --- | --- | --- |
+| `keychain.get` | `{ key }` | `{ value }`: the string stored for `key`, or `null` |
+| `keychain.set` | `{ key, value }`, strings | `null`; `value` replaces what `key` held |
+| `keychain.delete` | `{ key }` | `null`, also when nothing was stored for `key` |
+
+Each key is a generic password item whose service is `hyperpane` and whose
+account is the key, in the app's keychain access group: the
+`keychain-access-groups` entitlement every hyperpane app has
+([ios.md](ios.md#entitlements)), so other apps cannot read it. iOS's default
+protection applies: the items are readable while the device is unlocked, stay
+on the device, and are not synced through iCloud Keychain. iOS does not
+promise to delete them with the app, so a reinstalled app may find them. A
+failure answers an error of kind `capability` whose message holds the
+keychain's `OSStatus`.
+
+**In the simulator.** The keychain works; the consumer test stores, replaces,
+reads and deletes an item.
+
+## Device and app
+
+Declared as `device`.
+
+| Call | Arguments | Result |
+| --- | --- | --- |
+| `device.info` | none | the object below |
+
+| Field | Value |
+| --- | --- |
+| `model` | `iPhone` or `iPad`, UIKit's name for the kind of device |
+| `systemName`, `systemVersion` | such as `iOS` and `27.0` |
+| `idiom` | `phone` or `pad`, as UIKit reports the interface, otherwise `other` |
+| `simulator` | `true` in the iOS Simulator |
+| `appName`, `appVersion`, `build`, `bundleId` | the bundle's `CFBundleDisplayName`, `CFBundleShortVersionString`, `CFBundleVersion` and `CFBundleIdentifier` |
+| `locale` | the person's region format, such as `en_US` |
+| `languages` | the person's preferred languages, such as `["en-US"]` |
+| `timeZone` | the device's time zone, such as `America/New_York` |
+
+Not provided: the model identifier, such as `iPhone17,2`, the device's name,
+which iOS reports to apps only as `iPhone` or `iPad`, and identifiers of the
+device.
+
+## Settings
+
+Declared as `settings`.
+
+| Call | Arguments | Result |
+| --- | --- | --- |
+| `settings.open` | none | `{ opened }`: whether iOS opened the app's page in the Settings app |
+
+The app's page lists the permissions it asked for, such as notifications, so
+a page can send the person there after they declined one. Opening Settings
+sends the app to the background, so the page may receive the answer only when
+the person returns.

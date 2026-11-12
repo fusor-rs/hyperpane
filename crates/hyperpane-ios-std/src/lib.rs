@@ -15,7 +15,12 @@
     reason = "objc2's class and message macros are used only here and in hyperpane-apple's \
         src/ios/"
 )]
+mod clipboard;
+mod device;
+mod haptics;
+mod keychain;
 pub mod push;
+mod settings;
 mod widget;
 
 use hyperpane_core::{
@@ -43,6 +48,11 @@ impl Capabilities for IosCapabilities {
         match call.capability {
             Capability::Push => push::call(&call),
             Capability::Widget => widget::call(&call),
+            Capability::Clipboard => clipboard::call(&call),
+            Capability::Haptics => haptics::call(&call),
+            Capability::Keychain => keychain::call(&call),
+            Capability::Device => device::call(&call),
+            Capability::Settings => settings::call(&call),
         }
     }
 }

@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Write},
     process::{Command, Stdio},
 };
 
@@ -31,6 +31,12 @@ const EXTENSIONS: [(&str, &str); 2] = [
     ),
 ];
 const TIMEOUT_SECONDS: &str = "180";
+/// What the probe writes to the pasteboard.
+const CLIPBOARD: &str = "Copied by the consumer probe";
+/// The remedy of `settings.open`, a call of a capability the consumer does not
+/// declare.
+const UNDECLARED_SETTINGS: &str = "declare capabilities = [\"settings\"] in \
+    [package.metadata.hyperpane.ios] and bundle the app again";
 
 /// Runs the consumer and returns the host's events. `on_ready` runs once, on
 /// the first `ready` event, while the app is running.
@@ -73,32 +79,71 @@ fn run_consumer(platform_arguments: &[&str], mut on_ready: impl FnMut()) -> Vec<
     events
 }
 
-fn push_to_consumer() {
-    // Exits 211 (UNErrorDomain 2003) without permission, yet delivers to the app in the foreground.
-    Command::new("xcrun")
-        .args(["simctl", "push", "booted", BUNDLE_ID, PUSH_PAYLOAD])
-        .status()
-        .expect("xcrun runs");
-}
-
-/// The extensions of the booted simulator for extension `point` with
-/// identifier `id`.
-fn registered_extensions(point: &str, id: &str) -> String {
-    let listing = Command::new("xcrun")
-        .args(["simctl", "spawn", "booted", "pluginkit", "-m"])
-        .args(["-p", point, "-i", id])
+/// What `xcrun simctl <arguments>` writes to standard output, trimmed. Its
+/// status is not checked: `simctl push` exits 211 (UNErrorDomain 2003)
+/// without permission, yet delivers to the app in the foreground.
+fn simctl(arguments: &[&str]) -> String {
+    let output = Command::new("xcrun")
+        .arg("simctl")
+        .args(arguments)
         .output()
         .expect("xcrun runs");
-    String::from_utf8(listing.stdout).expect("pluginkit writes UTF-8")
+    String::from_utf8(output.stdout)
+        .expect("simctl writes UTF-8")
+        .trim()
+        .to_owned()
 }
 
-fn assert_consumer_ran(
-    events: &[Value],
-    device: &str,
-    platform: &str,
-    push: &Value,
-    widget: &Value,
-) {
+fn copy_to_pasteboard(text: &str) {
+    let mut pbcopy = Command::new("xcrun")
+        .args(["simctl", "pbcopy", "booted"])
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("xcrun runs");
+    let mut input = pbcopy.stdin.take().expect("standard input is piped");
+    input
+        .write_all(text.as_bytes())
+        .expect("simctl reads its input");
+    drop(input);
+    assert!(pbcopy.wait().expect("simctl pbcopy runs").success());
+}
+
+/// What `device.info` should report in the booted simulator, read from the
+/// simulator and from the Mac, whose time zone the simulator uses.
+fn simulator_device() -> Value {
+    let languages = simctl(&[
+        "spawn",
+        "booted",
+        "defaults",
+        "read",
+        "-g",
+        "AppleLanguages",
+    ]);
+    let languages: Vec<_> = languages.split('"').skip(1).step_by(2).collect();
+    let zone = fs::read_link("/etc/localtime").expect("the Mac has a time zone");
+    let zone = zone.to_str().expect("time zone names are UTF-8");
+    let (_, zone) = zone
+        .split_once("zoneinfo/")
+        .expect("time zones live in zoneinfo");
+    json!({
+        "model": "iPhone",
+        "systemName": "iOS",
+        "systemVersion": simctl(&["getenv", "booted", "SIMULATOR_RUNTIME_VERSION"]),
+        "idiom": "phone",
+        "simulator": true,
+        "appName": "Consumer",
+        "appVersion": "1.0",
+        "build": "1",
+        "bundleId": BUNDLE_ID,
+        "locale": simctl(&["spawn", "booted", "defaults", "read", "-g", "AppleLocale"]),
+        "languages": languages,
+        "timeZone": zone,
+    })
+}
+
+/// Checks what both platforms report alike, and returns what the page
+/// reported of its capabilities.
+fn assert_consumer_ran(events: &[Value], device: &str, platform: &str) -> Value {
     let manifest: Value =
         serde_json::from_slice(&fs::read(format!("{DIST}/.fusor-output.json")).unwrap()).unwrap();
     let event = |name: &str| {
@@ -139,8 +184,6 @@ fn assert_consumer_ran(
         report["bridge"],
         json!({ "launch": null, "unknown": { "kind": "capability" }, "platform": platform })
     );
-    assert_eq!(&report["push"], push);
-    assert_eq!(&report["widget"], widget);
     let errors: Vec<_> = events
         .iter()
         .filter(|event| event["event"] == "error")
@@ -157,29 +200,57 @@ fn assert_consumer_ran(
     );
     let user_agent = report["userAgent"].as_str().unwrap();
     assert!(user_agent.contains(device), "{user_agent}");
+    report["capabilities"].clone()
 }
 
 #[test]
 fn consumer_runs_in_a_macos_window() {
-    let push = json!({
-        "kind": "capability",
-        "remedy": "push.register is available on iOS for now",
-    });
-    let widget = json!({
-        "kind": "capability",
-        "remedy": "widget.update is available on iOS for now",
-    });
+    let unavailable = |call: &str| {
+        let remedy = format!("{call} is available on iOS for now");
+        json!({ "kind": "capability", "remedy": remedy })
+    };
     let events = run_consumer(&[], || {});
-    assert_consumer_ran(&events, "Macintosh", "macos", &push, &widget);
+    let capabilities = assert_consumer_ran(&events, "Macintosh", "macos");
+    assert_eq!(
+        capabilities,
+        json!({
+            "push": unavailable("push.register"),
+            "widget": unavailable("widget.update"),
+            "device": unavailable("device.info"),
+            "clipboard": unavailable("clipboard.write"),
+            "keychain": unavailable("keychain.set"),
+            "haptics": unavailable("haptics.impact"),
+            "settings": unavailable("settings.open"),
+        })
+    );
 }
 
 #[test]
 fn consumer_runs_in_the_ios_simulator() {
-    let push = json!({ "token_hex": true, "received": { "route": "/details" } });
-    let events = run_consumer(&["--ios"], push_to_consumer);
-    assert_consumer_ran(&events, "iPhone", "ios", &push, &json!({ "ok": null }));
+    let mut pasteboard = String::new();
+    let events = run_consumer(&["--ios"], || {
+        pasteboard = simctl(&["pbpaste", "booted"]);
+        simctl(&["push", "booted", BUNDLE_ID, PUSH_PAYLOAD]);
+    });
+    let written = simctl(&["pbpaste", "booted"]);
+    // The probe writes the simulator's pasteboard, which Simulator.app may sync with the Mac's.
+    copy_to_pasteboard(&pasteboard);
+    let capabilities = assert_consumer_ran(&events, "iPhone", "ios");
+    assert_eq!(
+        capabilities,
+        json!({
+            "push": { "token_hex": true, "received": { "route": "/details" } },
+            "widget": { "ok": null },
+            "device": { "ok": simulator_device() },
+            "clipboard": { "ok": { "text": CLIPBOARD } },
+            "keychain": { "ok": ["first", "second", null] },
+            "haptics": { "ok": [null, null, null] },
+            "settings": { "kind": "capability", "remedy": UNDECLARED_SETTINGS },
+        })
+    );
+    assert_eq!(written, CLIPBOARD);
     for (point, id) in EXTENSIONS {
-        let extensions = registered_extensions(point, id);
+        let extensions = simctl(&["spawn", "booted", "pluginkit", "-m", "-p", point, "-i", id]);
         assert!(extensions.contains(id), "{extensions}");
     }
 }

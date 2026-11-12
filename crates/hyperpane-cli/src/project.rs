@@ -181,7 +181,8 @@ fn known_capabilities(manifest: &Path, hyperpane: &Value) -> Result<(), Error> {
     };
     let known: Vec<_> = Capability::ALL
         .into_iter()
-        .map(Capability::declaration)
+        .filter(listed)
+        .map(Capability::name)
         .collect();
     Err(Error::new(
         ErrorKind::Configuration,
@@ -190,8 +191,10 @@ fn known_capabilities(manifest: &Path, hyperpane: &Value) -> Result<(), Error> {
             manifest.display()
         ),
         format!(
-            "declare each capability in [package.metadata.hyperpane.ios] as one of: {}",
-            known.join(", ")
+            "list capabilities in [package.metadata.hyperpane.ios] from: {}; declare the widget \
+                with {}",
+            known.join(", "),
+            Capability::Widget.declaration()
         ),
     ))
 }
@@ -229,8 +232,9 @@ mod tests {
                     "[package.metadata.hyperpane] in /orders/Cargo.toml declares the unknown \
                         capability \"{name}\""
                 ),
-                "declare each capability in [package.metadata.hyperpane.ios] as one of: \
-                    capabilities = [\"push\"], widget = { name = \"…\" }",
+                "list capabilities in [package.metadata.hyperpane.ios] from: push, clipboard, \
+                    haptics, keychain, device, settings; declare the widget with \
+                    widget = { name = \"…\" }",
             )
         };
         let camera = json!({ "ios": { "capabilities": ["camera"] } });

@@ -6,7 +6,8 @@ const ENTITLEMENTS_PLIST: &str = include_str!("entitlements.plist");
 const APS_ENVIRONMENT: &str = "development";
 
 /// What the simulator grants the app: the keys Xcode adds from the simulator
-/// SDK's `Entitlements.plist` when there is no team, and one per capability.
+/// SDK's `Entitlements.plist` when there is no team, which the keychain
+/// capability also uses, and those capabilities need.
 pub(crate) fn entitlements(bundle_id: &str, capabilities: &[Capability]) -> String {
     let mut entries = vec![
         (
@@ -18,13 +19,22 @@ pub(crate) fn entitlements(bundle_id: &str, capabilities: &[Capability]) -> Stri
             PlistValue::Array(vec![PlistValue::String(bundle_id.into())]),
         ),
     ];
-    entries.extend(capabilities.iter().map(|capability| match capability {
-        Capability::Push => (
-            "aps-environment",
-            PlistValue::String(APS_ENVIRONMENT.into()),
-        ),
-        Capability::Widget => app_group_entitlement(bundle_id),
-    }));
+    entries.extend(
+        capabilities
+            .iter()
+            .filter_map(|capability| match capability {
+                Capability::Push => Some((
+                    "aps-environment",
+                    PlistValue::String(APS_ENVIRONMENT.into()),
+                )),
+                Capability::Widget => Some(app_group_entitlement(bundle_id)),
+                Capability::Clipboard
+                | Capability::Haptics
+                | Capability::Keychain
+                | Capability::Device
+                | Capability::Settings => None,
+            }),
+    );
     entitlements_plist(&entries)
 }
 

@@ -4,6 +4,7 @@
   if (window.top !== window) return;
   const SAVED = 'hyperpane-probe';
   const PUSHED = 'hyperpane-probe-push';
+  const CLIPBOARD = 'Copied by the consumer probe';
   const DEADLINE_MS = 15000;
   const errors = [];
   for (const level of ['error', 'warn']) {
@@ -99,9 +100,33 @@
     }
   };
 
-  const widget = () =>
-    hyperpane.call('widget.update', { title: 'Probe', body: 'Written by the consumer probe' })
-      .then((ok) => ({ ok }), (error) => ({ kind: error.kind, remedy: error.remedy }));
+  const settle = (call) =>
+    call.then((ok) => ({ ok }), (error) => ({ kind: error.kind, remedy: error.remedy }));
+  const keychain = async () => {
+    const value = async () => (await hyperpane.call('keychain.get', { key: 'probe' })).value;
+    await hyperpane.call('keychain.set', { key: 'probe', value: 'first' });
+    const first = await value();
+    await hyperpane.call('keychain.set', { key: 'probe', value: 'second' });
+    const second = await value();
+    await hyperpane.call('keychain.delete', { key: 'probe' });
+    return [first, second, await value()];
+  };
+  // The consumer leaves `settings` undeclared, so its call shows the undeclared error.
+  const capabilities = async () => ({
+    push: await push(),
+    widget: await settle(
+      hyperpane.call('widget.update', { title: 'Probe', body: 'Written by the consumer probe' })),
+    device: await settle(hyperpane.call('device.info')),
+    clipboard: await settle(hyperpane.call('clipboard.write', { text: CLIPBOARD })
+      .then(() => hyperpane.call('clipboard.read'))),
+    keychain: await settle(keychain()),
+    haptics: await settle(Promise.all([
+      hyperpane.call('haptics.impact', { style: 'rigid' }),
+      hyperpane.call('haptics.notification', { type: 'success' }),
+      hyperpane.call('haptics.selection'),
+    ])),
+    settings: await settle(hyperpane.call('settings.open')),
+  });
 
   window.addEventListener('load', async () => {
     const saved = sessionStorage.getItem(SAVED);
@@ -119,8 +144,7 @@
       ...first.report,
       reload,
       bridge: await bridge(),
-      push: await push(),
-      widget: await widget(),
+      capabilities: await capabilities(),
       errors: [...first.errors, ...errors],
     };
     window.ipc.postMessage(JSON.stringify({ type: 'report', report }));
