@@ -35,7 +35,7 @@ struct Document {
 }
 
 /// Runs a `widget.*` call, which answers through [`bridge::answer`].
-pub(super) fn call(call: &NativeCall) {
+pub(crate) fn call(call: &NativeCall) {
     let result = match call.name.as_str() {
         "widget.update" => call
             .arguments(CALLS_REMEDY)

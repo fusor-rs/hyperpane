@@ -15,13 +15,20 @@ it does; don't invent scope, features or options beyond the task.
   page, and what the host shares with the CLI: the run configuration,
   capabilities, errors and events. It touches no Apple framework and has
   no `cfg(target_os)`.
-- `crates/hyperpane-apple`: the host on Apple platforms. A library that
-  shows the core's pages in WKWebView through wry, in a tao window on
-  macOS (`src/macos.rs`) and as an iOS app whose app and scene delegates
-  and native capabilities are in `src/ios/`, and the `hyperpane-host`
-  binary, which runs in a window on macOS. On iOS the library exports
-  `main`; the CLI builds it as a static library and links it into each
-  app with that app's entitlements.
+- `crates/hyperpane-apple`: the host on Apple platforms, the app shell. A
+  library that shows the core's pages in WKWebView through wry, in a tao
+  window on macOS (`src/macos.rs`) and as an iOS app whose app and scene
+  delegates are in `src/ios/`, and the `hyperpane-host` binary, which
+  runs in a window on macOS. On iOS the library exports `main`; the CLI
+  builds it as a static library and links it into each app with that
+  app's entitlements.
+- `crates/hyperpane-ios-std`: the standard library of native iOS
+  features, empty on other platforms. One module per capability holds
+  its bridge calls and the Objective-C code behind them (`push.rs`,
+  `widget.rs`); `lib.rs` routes each call of a declared capability to
+  its module. `hyperpane-apple` hands it the page's calls and the UIKit
+  callbacks a feature needs, and every feature is compiled into the one
+  prebuilt host.
 - `crates/hyperpane-xcode`: building and running iOS apps with Xcode's
   tools, for the CLI: the iOS platforms with their SDKs and Rust targets
   and the oldest iOS (`platform.rs`), the
@@ -59,28 +66,34 @@ Constraints that hold everywhere:
 - Rust 1.85 (edition 2024) is the minimum; don't use newer language or library
   features.
 - Unsafe code and objc2's class and message macros live only in
-  `crates/hyperpane-apple/src/ios/`, and objc2, block2 and dispatch2 are
-  dependencies of `hyperpane-apple` alone. Each unsafe block does one
-  operation and carries a `// SAFETY:` comment stating the invariant. The
-  module exposes safe `pub(crate)` functions; no raw pointer or
-  `Retained` Objective-C object crosses its boundary except the view
-  handle wry takes. Where Apple's header nullability is wrong, call
-  through `msg_send!` returning `Option` and cite the header. Delegate
-  methods never panic: they report failures as host events. Swift
-  appears only in app extensions and in per-app shims for Swift-only
-  frameworks, never in the host's own lifecycle. Clippy fences the objc2
-  macros out of every other crate; inside `hyperpane-apple`,
+  `crates/hyperpane-apple/src/ios/` and `crates/hyperpane-ios-std`, and
+  objc2, its framework crates, block2 and dispatch2 are dependencies of
+  those two crates alone. Each unsafe block does one operation and
+  carries a `// SAFETY:` comment stating the invariant. Both expose only
+  safe functions: `src/ios/` as `pub(crate)`, `hyperpane-ios-std` as
+  `pub` for what `hyperpane-apple` calls and `pub(crate)` otherwise. No
+  raw pointer or `Retained` Objective-C object crosses either boundary
+  except the view handle wry takes; the shell lends UIKit's arguments to
+  `hyperpane-ios-std` as references. Where Apple's header nullability is
+  wrong, call through `msg_send!` returning `Option` and cite the header.
+  Delegate methods never panic: they report failures as host events.
+  Swift appears only in app extensions and in per-app shims for
+  Swift-only frameworks, never in the host's own lifecycle. Clippy fences
+  the objc2 macros out of every other crate; inside `hyperpane-apple`,
   `unsafe_code` and review keep them in `src/ios/`.
 - One host for both platforms. `hyperpane-core` is shared and
-  platform-free; how the app starts, owns its window and answers native
-  capability calls is per platform in `hyperpane-apple`: tao in
-  `src/macos.rs`, objc2 in `src/ios/`, each with its own
-  `bridge::Capabilities`. Platform differences live behind
-  `cfg(target_os)` in `hyperpane-apple`, in the smallest region that
-  needs them.
-- Only `hyperpane-apple` depends on wry, tao or objc2: code that needs an
-  Apple framework at run time goes there; code that runs Xcode's tools goes
-  in `hyperpane-xcode`.
+  platform-free; how the app starts and owns its window is per platform
+  in `hyperpane-apple`: tao in `src/macos.rs`, objc2 in `src/ios/`. Each
+  platform answers native capability calls with its own
+  `bridge::Capabilities`: macOS in `src/macos.rs`, iOS in
+  `hyperpane-ios-std`. Platform differences live behind `cfg(target_os)`
+  in `hyperpane-apple`, in the smallest region that needs them;
+  `hyperpane-ios-std` is iOS-only as a whole.
+- Only `hyperpane-apple` depends on wry or tao, and only it and
+  `hyperpane-ios-std` on objc2: the app's lifecycle, scene and web view go
+  in `hyperpane-apple`, a native feature the page calls goes in
+  `hyperpane-ios-std`, and code that runs Xcode's tools goes in
+  `hyperpane-xcode`.
 - hyperpane consumes what `fusor build` publishes and adds nothing to fusor.
   fusor crates are not dependencies of any hyperpane crate; the consumer takes
   them from the sibling fusor checkout (see `CONTRIBUTING.md`).
@@ -280,8 +293,9 @@ denies `undocumented_unsafe_blocks`, `multiple_unsafe_ops_per_block`,
 `msg_send!`, `extern_class!`, `extern_methods!` and `extern_protocol!`.
 `hyperpane-apple`'s `src/ios/mod.rs` expects `unsafe_code` for its module
 tree. Clippy's `disallowed_macros` ignores lint levels below the crate root, so
-`hyperpane-apple`'s `lib.rs` expects it for that crate on iOS; every other
-crate denies it.
+`hyperpane-apple`'s `lib.rs` expects it for that crate on iOS, and
+`hyperpane-ios-std`'s `lib.rs` expects both lints for its whole crate, which
+is empty on other platforms; every other crate denies them.
 
 ## Checks
 

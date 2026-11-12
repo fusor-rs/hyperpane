@@ -25,14 +25,10 @@ clap.workspace = true
 tao.workspace = true
 
 [target.'cfg(target_os = "ios")'.dependencies]
-block2.workspace = true
-dispatch2.workspace = true
+hyperpane-ios-std.workspace = true
 objc2.workspace = true
 objc2-foundation.workspace = true
 objc2-ui-kit.workspace = true
-objc2-user-notifications.workspace = true
-serde.workspace = true
-serde_json.workspace = true
 
 [lints]
 workspace = true

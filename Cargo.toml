@@ -2,6 +2,7 @@
 members = [
   "crates/hyperpane-core",
   "crates/hyperpane-apple",
+  "crates/hyperpane-ios-std",
   "crates/hyperpane-utils",
   "crates/hyperpane-xcode",
   "crates/hyperpane-cli",
@@ -48,6 +49,7 @@ disallowed_macros = "deny"
 
 [workspace.dependencies]
 hyperpane-core = { path = "crates/hyperpane-core", version = "=0.1.0" }
+hyperpane-ios-std = { path = "crates/hyperpane-ios-std", version = "=0.1.0" }
 hyperpane-utils = { path = "crates/hyperpane-utils", version = "=0.1.0" }
 hyperpane-xcode = { path = "crates/hyperpane-xcode", version = "=0.1.0" }
 block2 = { version = "=0.6.2", default-features = false, features = ["std"] }

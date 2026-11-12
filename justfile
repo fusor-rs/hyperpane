@@ -14,7 +14,7 @@ lint:
     cargo fmt --manifest-path tests/consumer/Cargo.toml -- --check
     cargo test --workspace --locked
     cargo clippy --workspace --all-targets --locked -- -D warnings
-    cargo clippy -p hyperpane-apple --target aarch64-apple-ios-sim --locked -- -D warnings
+    cargo clippy -p hyperpane-apple -p hyperpane-ios-std --target aarch64-apple-ios-sim --locked -- -D warnings
     cargo check -p hyperpane-apple --target aarch64-apple-ios --locked
     cargo clippy --manifest-path tests/consumer/Cargo.toml --target wasm32-unknown-unknown --locked -- -D warnings
     cargo doc --workspace --no-deps --locked

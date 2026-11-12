@@ -1,5 +1,6 @@
-use super::{push, scene::SceneDelegate};
+use super::scene::SceneDelegate;
 use hyperpane_core::{Capability, Host};
+use hyperpane_ios_std::push;
 use objc2::{
     ClassType, MainThreadMarker, MainThreadOnly, define_class, rc::Retained,
     runtime::NSObjectProtocol,

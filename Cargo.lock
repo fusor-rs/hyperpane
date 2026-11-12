@@ -971,16 +971,12 @@ dependencies = [
 name = "hyperpane-apple"
 version = "0.1.0"
 dependencies = [
- "block2",
  "clap",
- "dispatch2",
  "hyperpane-core",
+ "hyperpane-ios-std",
  "objc2",
  "objc2-foundation",
  "objc2-ui-kit",
- "objc2-user-notifications",
- "serde",
- "serde_json",
  "tao",
  "webbrowser",
  "wry",
@@ -1008,6 +1004,21 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "hyperpane-ios-std"
+version = "0.1.0"
+dependencies = [
+ "block2",
+ "dispatch2",
+ "hyperpane-core",
+ "objc2",
+ "objc2-foundation",
+ "objc2-ui-kit",
+ "objc2-user-notifications",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

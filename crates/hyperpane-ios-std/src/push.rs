@@ -101,7 +101,7 @@ define_class!(
 
 /// Makes the host the notification center's delegate, which UIKit requires
 /// before the app finishes launching.
-pub(super) fn install(main_thread: MainThreadMarker) {
+pub fn install(main_thread: MainThreadMarker) {
     // SAFETY: NotificationDelegate adds no instance variables to NSObject, so
     // NSObject's init initializes it.
     let delegate: Retained<NotificationDelegate> =
@@ -112,7 +112,7 @@ pub(super) fn install(main_thread: MainThreadMarker) {
 }
 
 /// Runs a `push.*` call, which answers through [`bridge::answer`].
-pub(super) fn call(call: &NativeCall) {
+pub(crate) fn call(call: &NativeCall) {
     let id = call.id;
     let started = match call.name.as_str() {
         "push.requestPermission" => call
@@ -137,7 +137,7 @@ pub(super) fn call(call: &NativeCall) {
 
 /// The response to the notification that launched the app, from the scene's
 /// connection options.
-pub(super) fn launch(options: &UISceneConnectionOptions) -> Option<Launch> {
+pub fn launch(options: &UISceneConnectionOptions) -> Option<Launch> {
     let response = options.notificationResponse()?;
     LAUNCHED.set(Some(response.notification().request().identifier()));
     match notification_response(&response) {
@@ -150,7 +150,7 @@ pub(super) fn launch(options: &UISceneConnectionOptions) -> Option<Launch> {
 }
 
 /// APNs gave the app its device token: answers every waiting `push.register`.
-pub(super) fn registered(token: &NSData) {
+pub fn registered(token: &NSData) {
     let token: String = token
         .to_vec()
         .iter()
@@ -161,7 +161,7 @@ pub(super) fn registered(token: &NSData) {
     }
 }
 
-pub(super) fn registration_failed(error: &NSError) {
+pub fn registration_failed(error: &NSError) {
     for id in REGISTERING.take() {
         let failure = Error::new(
             ErrorKind::Capability,

@@ -1,0 +1,25 @@
+[package]
+name = "hyperpane-ios-std"
+description = "hyperpane's standard library of native iOS features, which pages call through the bridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+keywords = ["fusor", "ios", "webview", "uikit"]
+categories = ["gui", "os::macos-apis", "wasm"]
+
+[target.'cfg(target_os = "ios")'.dependencies]
+hyperpane-core.workspace = true
+block2.workspace = true
+dispatch2.workspace = true
+objc2.workspace = true
+objc2-foundation.workspace = true
+objc2-ui-kit.workspace = true
+objc2-user-notifications.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

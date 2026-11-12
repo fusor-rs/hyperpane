@@ -1,10 +1,11 @@
-use super::{IosCapabilities, app::PENDING, push};
+use super::app::PENDING;
 use crate::webview;
 use hyperpane_core::{
     Error, ErrorKind, HostEvent,
     bridge::{self, Launch},
     emit,
 };
+use hyperpane_ios_std::{IosCapabilities, push};
 use objc2::{
     MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained,
     runtime::NSObjectProtocol,
@@ -80,9 +81,7 @@ fn show(
             "restart the app",
         )
     })?;
-    let capabilities = Rc::new(IosCapabilities {
-        declared: host.config.capabilities.clone(),
-    });
+    let capabilities = Rc::new(IosCapabilities::new(host.config.capabilities.clone()));
     webview::show(host, &ViewHandle(view), launch, capabilities)?;
     WINDOW.set(Some(window));
     Ok(())

@@ -157,7 +157,7 @@ hyperpane is v0.1 and experimental. Until 1.0, each minor release may change the
 
 ## Contributing
 
-hyperpane is an open source project in early development. The [contributing guide](CONTRIBUTING.md) covers the setup, checks and workflow. The host lives in `crates/hyperpane-core` and `crates/hyperpane-apple`, the `hyperpane` command in `crates/hyperpane-cli`, its iOS tooling in `crates/hyperpane-xcode`, the functions both use in `crates/hyperpane-utils`, and the test application in `tests/consumer`.
+hyperpane is an open source project in early development. The [contributing guide](CONTRIBUTING.md) covers the setup, checks and workflow. The host lives in `crates/hyperpane-core` and `crates/hyperpane-apple`, its native iOS features in `crates/hyperpane-ios-std`, the `hyperpane` command in `crates/hyperpane-cli`, its iOS tooling in `crates/hyperpane-xcode`, the functions both use in `crates/hyperpane-utils`, and the test application in `tests/consumer`.
 
 hyperpane is built with the help of AI tools, mainly Claude Code, under the same rules the project asks of contributors: see [Using AI tools](CONTRIBUTING.md#using-ai-tools).
 
