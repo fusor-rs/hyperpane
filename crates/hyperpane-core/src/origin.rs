@@ -10,8 +10,8 @@ const DEFAULT_PORT: u16 = 443;
 
 /// An origin an app declares in `ios.remote-origins`, whose pages the web
 /// view shows as the app's own: `https://` and a lowercase host, optionally
-/// followed by `:port` other than 443. A leading `*` label matches exactly one label, so
-/// `https://*.local` matches `https://kitchen.local` but neither
+/// followed by `:port` other than 443. A leading `*` label matches exactly
+/// one label, so `https://*.local` matches `https://kitchen.local` but neither
 /// `https://a.kitchen.local` nor `https://kitchen.local:8443`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -46,7 +46,8 @@ impl TryFrom<String> for RemoteOrigin {
         let invalid = || {
             format!(
                 "{pattern:?} is not a remote origin written https://<host> or \
-                    https://<host>:<port> with a port other than 443, and a lowercase host whose first label may be *"
+                    https://<host>:<port> with a port other than 443, and a lowercase host \
+                    whose first label may be *"
             )
         };
         let authority = pattern.strip_prefix(HTTPS).ok_or_else(invalid)?;
