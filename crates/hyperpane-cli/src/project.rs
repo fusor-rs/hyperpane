@@ -150,7 +150,7 @@ pub(crate) fn declaration(manifest: &Path, hyperpane: Option<Value>) -> Result<D
         return Ok(Declaration::default());
     };
     known_capabilities(manifest, &hyperpane)?;
-    serde_json::from_value(hyperpane).map_err(|error| {
+    let declaration: Declaration = serde_json::from_value(hyperpane).map_err(|error| {
         Error::new(
             ErrorKind::Configuration,
             format!(
@@ -159,7 +159,9 @@ pub(crate) fn declaration(manifest: &Path, hyperpane: Option<Value>) -> Result<D
             ),
             "correct it as docs/ios.md describes under \"Declaring the app\"",
         )
-    })
+    })?;
+    declaration.ios.validate()?;
+    Ok(declaration)
 }
 
 /// Checked before the rest, so that the remedy, not only the message, lists
@@ -233,12 +235,29 @@ mod tests {
         };
         let camera = json!({ "ios": { "capabilities": ["camera"] } });
         let listed_widget = json!({ "ios": { "capabilities": ["widget"] } });
+        let push = json!({
+            "background": true,
+            "service-extension": true,
+            "categories": [{
+                "id": "message",
+                "actions": [{ "id": "reply", "title": "Reply", "input": { "button": "Send" } }],
+            }],
+        });
+        let configured = json!({ "ios": { "capabilities": ["push"], "push": push } });
+        let undeclared = json!({ "ios": { "push": { "background": true } } });
+        let undeclared_push = Error::new(
+            ErrorKind::Configuration,
+            "[package.metadata.hyperpane.ios.push] configures push, which the app does not declare",
+            "declare capabilities = [\"push\"] in [package.metadata.hyperpane.ios]",
+        );
         for (metadata, expected) in [
             (None, Ok(json!([]))),
             (Some(orders), Ok(json!(["push"]))),
             (Some(contacts), Err(unknown_usage)),
             (Some(camera), Err(unknown_capability("camera"))),
             (Some(listed_widget), Err(unknown_capability("widget"))),
+            (Some(configured), Ok(json!(["push"]))),
+            (Some(undeclared), Err(undeclared_push)),
         ] {
             let capabilities = declaration(Path::new("/orders/Cargo.toml"), metadata)
                 .map(|declared| serde_json::to_value(declared.ios.capabilities).unwrap());

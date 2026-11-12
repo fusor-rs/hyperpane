@@ -11,8 +11,5 @@
   <key>CFBundleVersion</key><string>{{build_number}}</string>
   <key>MinimumOSVersion</key><string>{{minimum_ios}}</string>
   <key>NSExtension</key>
-  <dict>
-    <key>NSExtensionPointIdentifier</key><string>com.apple.widgetkit-extension</string>
-  </dict>
-</dict>
+{{extension}}</dict>
 </plist>

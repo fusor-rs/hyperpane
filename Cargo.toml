@@ -59,6 +59,7 @@ http = "=1.5.0"
 objc2 = { version = "=0.6.5", default-features = false, features = ["std"] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = [
   "std",
+  "NSArray",
   "NSBundle",
   "NSData",
   "NSDictionary",
@@ -93,6 +94,8 @@ objc2-user-notifications = { version = "=0.3.2", default-features = false, featu
   "std",
   "block2",
   "UNNotification",
+  "UNNotificationAction",
+  "UNNotificationCategory",
   "UNNotificationContent",
   "UNNotificationRequest",
   "UNNotificationResponse",

@@ -25,6 +25,7 @@ clap.workspace = true
 tao.workspace = true
 
 [target.'cfg(target_os = "ios")'.dependencies]
+block2.workspace = true
 hyperpane-ios-std.workspace = true
 objc2.workspace = true
 objc2-foundation.workspace = true

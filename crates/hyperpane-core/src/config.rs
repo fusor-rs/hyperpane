@@ -1,4 +1,4 @@
-use crate::{Capability, Error, ErrorKind};
+use crate::{Capability, Error, ErrorKind, NotificationCategory};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -27,6 +27,9 @@ pub struct RunConfig {
     /// What the app declared in `ios.capabilities` and `ios.widget`; nothing
     /// on macOS.
     pub capabilities: Vec<Capability>,
+    /// What the app declared in `ios.push.categories`, which the host
+    /// registers with iOS; nothing on macOS.
+    pub notification_categories: Vec<NotificationCategory>,
 }
 
 /// Where the pages come from.
@@ -57,6 +60,7 @@ impl RunConfig {
         name: String,
         scripts: &[PathBuf],
         capabilities: Vec<Capability>,
+        notification_categories: Vec<NotificationCategory>,
     ) -> Result<Self, Error> {
         Ok(Self {
             source,
@@ -66,6 +70,7 @@ impl RunConfig {
                 .map(|path| read_script(path))
                 .collect::<Result<_, _>>()?,
             capabilities,
+            notification_categories,
         })
     }
 

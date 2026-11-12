@@ -149,8 +149,10 @@ evaluating `window.hyperpane.receive(message)` in the page:
 | `report` | `report`: any JSON value | The host prints a `report` event and exits with status 0. Test harnesses use it to hand back what they observed. |
 
 Events that arrive before the page listens wait in the host and reach the page,
-in order, when it sends `listen`. Each new document listens again: a load,
-a reload, or the reload after WebKit terminated the page's process.
+in order, when it sends `listen`, including events from before the host shows
+any page, such as a notification response to an app that iOS launched in the
+background. Each new document listens again: a load, a reload, or the reload
+after WebKit terminated the page's process.
 Navigations inside the page, such as fusor's router, keep listening.
 
 The host accepts messages only from frames whose URL is on the page's origin.
@@ -162,7 +164,7 @@ frame's origin, and gets no answer; wry drops messages from `blob:` and
 
 | Call or event | Data | Where |
 | --- | --- | --- |
-| `app.launch` (call) | `{ "url": "…" }` when a URL launched the app, `{ "notification": { "action": "…", "userInfo": {…} } }` when a notification did, otherwise `null`; `null` on every later call | iOS; always `null` on macOS |
+| `app.launch` (call) | `{ "url": "…" }` when a URL launched the app, `{ "notification": { "action": "…", "userInfo": {…} } }` when a notification did, with `text` for a text reply ([capabilities.md](capabilities.md#push-notifications)), otherwise `null`; `null` on every later call | iOS; always `null` on macOS |
 | `app.opened` (event) | `{ "url": "…" }`, a URL that opened the running app | iOS |
 
 What launched the app is pulled with `app.launch`, not pushed as an event:

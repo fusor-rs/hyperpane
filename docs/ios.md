@@ -27,6 +27,10 @@ widget = { name = "Orders" }
 
 [package.metadata.hyperpane.ios.usage]
 location = "Shows the stores near you."
+
+[package.metadata.hyperpane.ios.push]
+background = true
+service-extension = true
 ```
 
 | Key | Default | Becomes |
@@ -39,6 +43,7 @@ location = "Shows the stores near you."
 | `ios.icon` | none | The app icon: one 1024 by 1024 pixel PNG, relative to `Cargo.toml`. Without one, iOS shows a blank icon. |
 | `ios.launch-background` | none | The color iOS shows while the app launches, written `#RRGGBB`. Without one, the launch screen shows the system background. |
 | `ios.widget` | none | A home-screen widget whose gallery name is `name` and whose content the page writes ([Extensions](#extensions), [capabilities.md](capabilities.md#widgets)). |
+| `ios.push` | none | Options of the `push` capability: background notifications, a notification service extension and notification categories ([capabilities.md](capabilities.md#push-notifications)). |
 
 | `ios.usage` key | Info.plist key |
 | --- | --- |
@@ -156,8 +161,13 @@ verified yet ([Devices](#devices)).
 
 ### Extensions
 
-An app that declares `ios.widget` gets a WidgetKit extension in
-`PlugIns/<name>Widget.appex`, where `<name>` is the app's name:
+An app gets an app extension in `PlugIns/` for each of these declarations,
+where `<name>` is the app's name:
+
+| Declaration | Extension | Executable and Swift module | Source |
+| --- | --- | --- | --- |
+| `ios.widget` | `<name>Widget.appex`, a WidgetKit widget | `HyperpaneWidget` | `Widget.swift`, filled with the App Group |
+| `service-extension = true` in `ios.push` | `<name>NotificationService.appex`, a notification service extension | `HyperpaneNotificationService` | `NotificationService.swift` |
 
 ```text
 <name>Widget.appex/
@@ -165,29 +175,29 @@ An app that declares `ios.widget` gets a WidgetKit extension in
 └── Info.plist
 ```
 
-The CLI fills its Swift template, `Widget.swift`, with the App Group, and
-compiles and links it in one step:
+The CLI compiles and links each extension's Swift source in one step:
 
 ```sh
 xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator \
-  -parse-as-library -application-extension -module-name HyperpaneWidget Widget.swift \
+  -parse-as-library -application-extension -module-name HyperpaneWidget HyperpaneWidget.swift \
   -Xlinker -e -Xlinker _NSExtensionMain \
   <the two entitlement sections, as for the host> -o <name>Widget.appex/HyperpaneWidget
 ```
 
 `-e _NSExtensionMain` starts the executable in ExtensionFoundation, as every
 app extension starts; with only the template's `@main`, the widget traps at
-launch. The extension's only entitlement is the App Group. For a device the
-link adds no sections, and the CLI signs the extension before the app.
+launch. The widget's only entitlement is the App Group; the notification
+service extension has none. For a device the link adds no sections, and the
+CLI signs each extension before the app.
 
 | Info.plist key | Value |
 | --- | --- |
-| `CFBundleIdentifier` | the app's bundle identifier followed by `.widget` |
-| `CFBundleExecutable` | `HyperpaneWidget` |
-| `CFBundleName`, `CFBundleDisplayName` | the `name` in `ios.widget`, which the widget gallery shows |
+| `CFBundleIdentifier` | the app's bundle identifier followed by `.widget` or `.notification-service` |
+| `CFBundleExecutable` | the executable above |
+| `CFBundleName`, `CFBundleDisplayName` | for the widget, the `name` in `ios.widget`, which the widget gallery shows; for the notification service extension, the app's name |
 | `CFBundlePackageType` | `XPC!`, an app extension |
 | `CFBundleShortVersionString`, `CFBundleVersion`, `MinimumOSVersion` | the app's |
-| `NSExtension` | `NSExtensionPointIdentifier` `com.apple.widgetkit-extension` |
+| `NSExtension` | for the widget, `NSExtensionPointIdentifier` `com.apple.widgetkit-extension`; for the notification service extension, `NSExtensionPointIdentifier` `com.apple.usernotifications.service` and `NSExtensionPrincipalClass` `HyperpaneNotificationService.NotificationService` |
 
 The host's link adds `Reload.swift`, with `-parse-as-library` so that swiftc
 does not compile it as a script with a `main` of its own. It exports
@@ -207,7 +217,7 @@ it. These steps were last verified with Xcode 27.1 and Swift 6.4.
 ├── hyperpane.json            the run configuration
 ├── publication/              a copy of the fusor publication, manifests included
 ├── Assets.car                with an icon or a launch background, and AppIcon*.png beside it
-├── PlugIns/                  with ios.widget, the widget extension (Extensions, above)
+├── PlugIns/                  the widget and notification service extensions, when declared (Extensions, above)
 ├── embedded.mobileprovision  a device bundle with --profile
 └── _CodeSignature/           a device bundle
 ```
@@ -220,14 +230,16 @@ tracking are not declared.
 
 `hyperpane.json` holds the host's run configuration. The publication path in
 it is relative and resolves against the bundle; scripts given with `--script`
-are stored inline, and `capabilities` are the declared ones:
+are stored inline, `capabilities` are the declared ones, and
+`notification_categories` are the `categories` of `ios.push`:
 
 ```json
 {
   "source": { "publication": "publication" },
   "name": "Consumer",
   "scripts": [],
-  "capabilities": ["push"]
+  "capabilities": ["push"],
+  "notification_categories": []
 }
 ```
 
@@ -255,6 +267,7 @@ are stored inline, and `capabilities` are the declared ones:
 | `CFBundleIcons`, `CFBundleIcons~ipad` | from actool, with `icon` | The app icon in `Assets.car`. |
 | `UIApplicationSceneManifest` | `UIApplicationSupportsMultipleScenes` false | Opts the app into the scene lifecycle, whose scene delegate creates the host's window; one scene at a time. |
 | `CFBundleURLTypes` | one entry with `url-schemes`, when declared | URLs with these schemes open the app. |
+| `UIBackgroundModes` | `remote-notification`, with `background = true` in `ios.push` | Notifications with `content-available` reach the app in the background. |
 | `NS…UsageDescription` | the `usage` strings, when declared | Why the app asks for access. |
 
 ## Devices
@@ -267,7 +280,7 @@ hyperpane bundle --ios --device --identity "Apple Development: …" --profile ap
 `--device` builds the host library for `aarch64-apple-ios`, links it for
 devices, and signs the bundle with
 `codesign --force --sign <identity> --entitlements <entitlements> <name>.app`,
-after signing its widget extension, if any, the same way with the extension's
+after signing its extensions, if any, the same way with each extension's
 entitlements.
 `--identity` takes a code-signing identity by name or SHA-1 hash, as
 `security find-identity -v -p codesigning` lists them; without it the bundle is
@@ -278,8 +291,8 @@ also writes `<name>.ipa` beside the bundle: a zip archive holding
 `Payload/<name>.app`, replacing only an archive hyperpane packaged.
 
 Not built yet, because they need an Apple team and a device: installing and
-launching on a device, an APNs token on a device, the widget extension's own
-App ID and provisioning profile, uploading to App Store Connect, and checking
+launching on a device, an APNs token on a device, the extensions' own App IDs
+and provisioning profiles, uploading to App Store Connect, and checking
 that it accepts the `DT*` keys of a bundle Xcode did not build. `hyperpane
 doctor` shows the code-signing identities it finds.
 

@@ -24,7 +24,7 @@ it does; don't invent scope, features or options beyond the task.
   app's entitlements.
 - `crates/hyperpane-ios-std`: the standard library of native iOS
   features, empty on other platforms. One module per capability holds
-  its bridge calls and the Objective-C code behind them (`push.rs`,
+  its bridge calls and the Objective-C code behind them (`push/`,
   `widget.rs`); `lib.rs` routes each call of a declared capability to
   its module. `hyperpane-apple` hands it the page's calls and the UIKit
   callbacks a feature needs, and every feature is compiled into the one
@@ -34,8 +34,9 @@ it does; don't invent scope, features or options beyond the task.
   and the oldest iOS (`platform.rs`), the
   `[package.metadata.hyperpane.ios]` declaration (`declaration.rs`), the
   app bundle (`bundle.rs`), which owns its build: its `Info.plist` and
-  entitlements, its asset catalog (`bundle/assets.rs`) and widget
-  extension (`bundle/widget.rs`), linking the host library into it
+  entitlements, its asset catalog (`bundle/assets.rs`) and app
+  extensions (`bundle/extension.rs`, used by `bundle/widget.rs` and
+  `bundle/notification_service.rs`), linking the host library into it
   (`link.rs`) and signing it. Also packaging an IPA, the simulator
   (`simulator.rs`) and the Xcode checks of `doctor` (`checks.rs`). It
   prints nothing; it returns results and errors.

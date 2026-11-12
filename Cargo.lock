@@ -971,6 +971,7 @@ dependencies = [
 name = "hyperpane-apple"
 version = "0.1.0"
 dependencies = [
+ "block2",
  "clap",
  "hyperpane-core",
  "hyperpane-ios-std",

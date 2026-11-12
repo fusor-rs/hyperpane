@@ -10,9 +10,11 @@ export interface HyperpaneError {
 
 /** How the person responded to a notification; the data of `push.opened`. */
 export interface NotificationResponse {
-  /** `com.apple.UNNotificationDefaultActionIdentifier` for a tap. */
+  /** `com.apple.UNNotificationDefaultActionIdentifier` for a tap, or the `id` of the chosen action. */
   action: string;
   userInfo: Record<string, unknown>;
+  /** What the person typed, for an action with `input`. */
+  text?: string;
 }
 
 /** What `app.launch` returns: the URL or the notification that launched the app, or `null`. */
@@ -23,7 +25,10 @@ export interface Opened {
   url: string;
 }
 
-/** The data of `push.received`: a notification that arrived in the foreground. */
+/**
+ * The data of `push.received`, a notification that arrived in the foreground,
+ * and of `push.background`, a notification with `content-available`.
+ */
 export interface Received {
   userInfo: Record<string, unknown>;
 }
@@ -59,6 +64,7 @@ export interface Hyperpane {
   on(name: 'app.opened', handler: (data: Opened) => void): () => void;
   on(name: 'push.received', handler: (data: Received) => void): () => void;
   on(name: 'push.opened', handler: (data: NotificationResponse) => void): () => void;
+  on(name: 'push.background', handler: (data: Received) => void): () => void;
   on(name: string, handler: (data: unknown) => void): () => void;
 }
 

@@ -24,8 +24,9 @@ fails with an error of kind `capability` whose remedy says so.
 
 ## Push notifications
 
-Declared as `push`. Notifications from APNs and scheduled by the app, and the
-app's badge.
+Declared as `push`. Notifications from APNs and scheduled by the app, their
+actions, and the app's badge; with the options below, background
+notifications and images in notifications.
 
 | Call | Arguments | Result |
 | --- | --- | --- |
@@ -37,7 +38,8 @@ app's badge.
 | Event | Data | When |
 | --- | --- | --- |
 | `push.received` | `{ userInfo }`: the notification's payload, such as `{ "aps": { … }, "route": "/details" }` | A notification arrives while the app is in the foreground. With permission, iOS also shows it as a banner and in Notification Center. |
-| `push.opened` | `{ action, userInfo }` | The person opens a notification while the app runs. `action` is `com.apple.UNNotificationDefaultActionIdentifier` for a tap. |
+| `push.opened` | `{ action, userInfo, text }` | The person responds to a notification. `action` is `com.apple.UNNotificationDefaultActionIdentifier` for a tap, or the `id` of the action they chose ([Actions](#actions)); `text` is what they typed for an action with `input`, and absent otherwise. |
+| `push.background` | `{ userInfo }` | A notification with `content-available` arrives, in an app that declares `background` ([Background notifications](#background-notifications)). |
 
 When opening a notification launches the app, the page gets it from its
 first `app.launch` call, `{ "notification": { "action": …, "userInfo": … } }`,
@@ -53,27 +55,134 @@ if (window.hyperpane) {
 }
 ```
 
+**Options.** `[package.metadata.hyperpane.ios.push]` configures the
+capability; it needs `push` in `capabilities`, or the CLI stops with a
+`configuration` error.
+
+```toml
+[package.metadata.hyperpane.ios]
+capabilities = ["push"]
+
+[package.metadata.hyperpane.ios.push]
+background = true
+service-extension = true
+categories = [
+  { id = "message", actions = [
+    { id = "reply", title = "Reply", input = { button = "Send", placeholder = "Message" } },
+    { id = "open", title = "Open", foreground = true },
+    { id = "delete", title = "Delete", destructive = true },
+  ] },
+]
+```
+
+| Key | Default | Effect |
+| --- | --- | --- |
+| `background` | `false` | `UIBackgroundModes` holds `remote-notification`, so that notifications with `content-available` reach the app ([Background notifications](#background-notifications)). |
+| `service-extension` | `false` | A notification service extension that attaches images ([Images in notifications](#images-in-notifications)). |
+| `categories` | none | Notification categories and their actions ([Actions](#actions)). |
+
 **Entitlement.** `aps-environment` set to `development`. In the simulator the
 CLI links it into the executable ([ios.md](ios.md)); APNs then gives the app a
 token.
 
-**In the simulator.**
+### Actions
+
+Each category has an `id` and a list of `actions`. iOS offers a category's
+actions when the person long-presses or expands a notification whose
+`aps.category` is that `id`, such as
+`{"aps":{"alert":"New message","category":"message"}}`. The host registers
+the categories with iOS when the app launches.
+
+| Action key | Default | Effect |
+| --- | --- | --- |
+| `id` | required | The `action` of `push.opened`. |
+| `title` | required | The button's title. |
+| `foreground` | `false` | Brings the app to the foreground. Without it, iOS hands the response to the app in the background. |
+| `destructive` | `false` | Shows the action as destructive. |
+| `input` | none | `{ button, placeholder }`: the action asks for a text reply in a field with this placeholder, sent with a button titled `button`; `push.opened` carries it as `text`. |
+
+An action without `foreground` leaves the app where it is. In the
+foreground, the page receives `push.opened` at once. If the app is suspended
+in the background, the event reaches the page when WebKit runs it again,
+usually when the app returns to the foreground. If the app is not running,
+iOS launches it in the background without a page, and the response waits in
+the host until the person opens the app; if iOS ends the app before that, the
+response is lost. Give `foreground = true` to actions the page must not miss.
+
+### Background notifications
+
+With `background = true`, a notification whose `aps` holds
+`"content-available": 1`, sent with the APNs headers `apns-push-type:
+background` and `apns-priority: 5`, reaches the app even with no alert:
+
+```json
+{"aps":{"content-available":1},"orders":3}
+```
+
+The host sends the page `push.background` with the payload and calls iOS's
+completion handler at once, reporting new data, or a failure for a payload
+that is not JSON: the page cannot ask iOS for time to work in the
+background. When the event reaches the page:
+
+- in the foreground, at once;
+- suspended in the background, when WebKit runs the page again, usually when
+  the app returns to the foreground;
+- not running, iOS launches the app in the background without a page, and
+  the event waits in the host until the person opens the app. If iOS ends the
+  app first, the event is lost.
+
+So a background notification tells the page that something changed by the
+time it next runs; it does not run the page's code in the background. iOS
+throttles these notifications (Apple advises no more than two or three an
+hour) and does not deliver them to an app the person force-quit. Keep what the
+page must not miss on the app's server, which the page asks when it runs.
+
+### Images in notifications
+
+With `service-extension = true`, the CLI adds a notification service
+extension to the app ([ios.md](ios.md#extensions)). For a notification whose
+`aps` holds `"mutable-content": 1` and whose payload holds `image`, the URL of
+a PNG, JPEG or GIF image, the extension downloads the image and attaches it
+before iOS shows the notification:
+
+```json
+{"aps":{"alert":{"title":"Shipped","body":"Order 1042 is on its way"},"mutable-content":1},"image":"https://example.com/parcel.jpg"}
+```
+
+Without `image`, when the download fails, or when it outlasts the time iOS
+gives the extension (about 30 seconds), the notification shows as it came.
+App Transport Security allows only `https` URLs for domain names. On a device
+the extension needs its own App ID and provisioning profile, which hyperpane
+does not embed yet ([ios.md](ios.md#devices)).
+
+### In the simulator
 
 - `push.register` returns a token.
 - `xcrun simctl push booted <bundle id> payload.json` delivers a payload to an
   app in the foreground, which receives `push.received`, even without
   permission. Without permission `simctl push` exits with status 211
   (`UNErrorDomain` 2003) after delivering it.
+- `simctl push` adds the notification to the notification center directly. It
+  runs neither the service extension nor UIKit's background delivery, even
+  for a payload with `mutable-content` or `content-available`, and refuses a
+  payload with only `content-available` ("Notification has no user visible
+  content"). Those need a real APNs push: on a Mac with Apple silicon, the
+  simulator's token from `push.register` works with APNs' development server,
+  `api.sandbox.push.apple.com`, which needs an APNs key from an Apple
+  developer team.
+- The CLI installs the service extension with the app; `xcrun simctl spawn
+  booted pluginkit -m -p com.apple.usernotifications.service -i <bundle
+  id>.notification-service` lists it.
 - iOS shows the permission alert, and showing banners, tapping a notification
-  (`push.opened`, or `app.launch` after a cold launch) and the badge need
-  permission. Granting it takes a tap in Simulator.app; `simctl privacy` has
-  no notifications service.
+  or one of its actions (`push.opened`, or `app.launch` after a cold launch)
+  and the badge need permission. Granting it takes a tap in Simulator.app;
+  `simctl privacy` has no notifications service.
 - `push.schedule` schedules the notification; iOS shows it only with
   permission.
 
-Not supported: silent pushes and background delivery (`UIBackgroundModes`), a
-notification service extension, notification categories and actions, and
-notifications on macOS.
+Not supported: notification content extensions (custom notification
+interfaces), communication notifications, attachments other than one image,
+and notifications on macOS.
 
 ## Widgets
 

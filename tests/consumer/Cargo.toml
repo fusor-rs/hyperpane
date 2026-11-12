@@ -25,6 +25,16 @@ icon = "icon.png"
 launch-background = "#DF5036"
 widget = { name = "Consumer" }
 
+[package.metadata.hyperpane.ios.push]
+background = true
+service-extension = true
+categories = [
+  { id = "message", actions = [
+    { id = "reply", title = "Reply", input = { button = "Send", placeholder = "Message" } },
+    { id = "open", title = "Open", foreground = true },
+  ] },
+]
+
 [dependencies]
 fusor-core = { path = "../../../rust-front/crates/fusor-core", features = ["dom"] }
 fusor-components = { path = "../../../rust-front/crates/fusor-components", features = ["browser"] }

@@ -1,4 +1,4 @@
-use hyperpane_core::Capability;
+use hyperpane_core::{Capability, Error, ErrorKind, NotificationCategory};
 use serde::Deserialize;
 use std::{collections::BTreeMap, path::PathBuf};
 
@@ -15,6 +15,8 @@ pub struct IosDeclaration {
     pub(crate) launch_background: Option<Color>,
     /// A WidgetKit widget, which also declares the widget capability.
     pub(crate) widget: Option<Widget>,
+    /// Options of the push capability.
+    pub(crate) push: Option<Push>,
 }
 
 impl IosDeclaration {
@@ -23,6 +25,42 @@ impl IosDeclaration {
         let widget = self.widget.as_ref().map(|_| Capability::Widget);
         self.capabilities.iter().copied().chain(widget).collect()
     }
+
+    /// Checks that `push` configures a declared push capability.
+    pub fn validate(&self) -> Result<(), Error> {
+        if self.push.is_none() || self.capabilities.contains(&Capability::Push) {
+            return Ok(());
+        }
+        Err(Error::new(
+            ErrorKind::Configuration,
+            "[package.metadata.hyperpane.ios.push] configures push, which the app does not declare",
+            format!(
+                "declare {} in [package.metadata.hyperpane.ios]",
+                Capability::Push.declaration()
+            ),
+        ))
+    }
+
+    /// The notification categories `push` declares.
+    pub(crate) fn notification_categories(&self) -> Vec<NotificationCategory> {
+        self.push
+            .as_ref()
+            .map(|push| push.categories.clone())
+            .unwrap_or_default()
+    }
+}
+
+/// `[package.metadata.hyperpane.ios.push]`
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "kebab-case", deny_unknown_fields)]
+pub(crate) struct Push {
+    /// Notifications with `content-available` wake the app:
+    /// `UIBackgroundModes` holds `remote-notification`.
+    pub(crate) background: bool,
+    /// A notification service extension, which attaches the image a
+    /// notification's payload names.
+    pub(crate) service_extension: bool,
+    pub(crate) categories: Vec<NotificationCategory>,
 }
 
 /// `[package.metadata.hyperpane.ios] widget`

@@ -1,4 +1,5 @@
 use super::scene::SceneDelegate;
+use block2::DynBlock;
 use hyperpane_core::{Capability, Host};
 use hyperpane_ios_std::push;
 use objc2::{
@@ -7,8 +8,8 @@ use objc2::{
 };
 use objc2_foundation::{NSData, NSDictionary, NSError, NSString};
 use objc2_ui_kit::{
-    UIApplication, UIApplicationDelegate, UIResponder, UISceneConfiguration,
-    UISceneConnectionOptions, UISceneSession,
+    UIApplication, UIApplicationDelegate, UIBackgroundFetchResult, UIResponder,
+    UISceneConfiguration, UISceneConnectionOptions, UISceneSession,
 };
 use std::{
     cell::RefCell,
@@ -38,12 +39,13 @@ define_class!(
             _application: &UIApplication,
             _options: Option<&NSDictionary>,
         ) -> bool {
-            let push = PENDING.with_borrow(|host| {
-                host.as_ref()
-                    .is_some_and(|host| host.config.capabilities.contains(&Capability::Push))
+            let categories = PENDING.with_borrow(|host| {
+                let config = &host.as_ref()?.config;
+                let push = config.capabilities.contains(&Capability::Push);
+                push.then(|| config.notification_categories.clone())
             });
-            if push {
-                push::install(self.mtm());
+            if let Some(categories) = categories {
+                push::install(self.mtm(), &categories);
             }
             true
         }
@@ -56,6 +58,16 @@ define_class!(
         #[unsafe(method(application:didFailToRegisterForRemoteNotificationsWithError:))]
         fn did_fail_to_register(&self, _application: &UIApplication, error: &NSError) {
             push::registration_failed(error);
+        }
+
+        #[unsafe(method(application:didReceiveRemoteNotification:fetchCompletionHandler:))]
+        fn did_receive_remote_notification(
+            &self,
+            _application: &UIApplication,
+            user_info: &NSDictionary,
+            handler: &DynBlock<dyn Fn(UIBackgroundFetchResult)>,
+        ) {
+            push::background(user_info, handler);
         }
 
         #[unsafe(method_id(application:configurationForConnectingSceneSession:options:))]

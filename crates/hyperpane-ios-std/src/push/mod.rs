@@ -1,7 +1,9 @@
+mod categories;
+
 use block2::{DynBlock, RcBlock};
 use dispatch2::DispatchQueue;
 use hyperpane_core::{
-    Error, ErrorKind, HostEvent,
+    Error, ErrorKind, HostEvent, NotificationCategory,
     bridge::{self, CallId, Launch, NativeCall, NotificationResponse},
     emit,
 };
@@ -14,11 +16,12 @@ use objc2_foundation::{
     NSData, NSDictionary, NSError, NSJSONReadingOptions, NSJSONSerialization, NSJSONWritingOptions,
     NSString, NSUUID,
 };
-use objc2_ui_kit::{UIApplication, UISceneConnectionOptions};
+use objc2_ui_kit::{UIApplication, UIBackgroundFetchResult, UISceneConnectionOptions};
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNMutableNotificationContent, UNNotification,
     UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
-    UNTimeIntervalNotificationTrigger, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+    UNTextInputNotificationResponse, UNTimeIntervalNotificationTrigger, UNUserNotificationCenter,
+    UNUserNotificationCenterDelegate,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -26,6 +29,7 @@ use std::cell::RefCell;
 
 const RECEIVED_EVENT: &str = "push.received";
 const OPENED_EVENT: &str = "push.opened";
+const BACKGROUND_EVENT: &str = "push.background";
 const CALLS_REMEDY: &str =
     "use the calls and arguments docs/capabilities.md lists under \"Push notifications\"";
 const FAILURE_REMEDY: &str =
@@ -37,9 +41,11 @@ thread_local! {
         const { RefCell::new(None) };
     /// The `push.register` calls that wait for APNs to answer.
     static REGISTERING: RefCell<Vec<CallId>> = const { RefCell::new(Vec::new()) };
-    /// The request identifier of the notification that launched the app,
-    /// whose response the delegate also receives.
-    static LAUNCHED: RefCell<Option<Retained<NSString>>> = const { RefCell::new(None) };
+    /// The request identifiers of the responses the page has, through
+    /// `app.launch` or `push.opened`. UIKit reports the response that
+    /// launched the app to the scene and to the delegate, in an order it does
+    /// not document; the first report reaches the page.
+    static REPORTED: RefCell<Vec<Retained<NSString>>> = const { RefCell::new(Vec::new()) };
 }
 
 #[derive(Default, Deserialize)]
@@ -100,8 +106,9 @@ define_class!(
 );
 
 /// Makes the host the notification center's delegate, which UIKit requires
-/// before the app finishes launching.
-pub fn install(main_thread: MainThreadMarker) {
+/// before the app finishes launching, and registers the app's notification
+/// categories.
+pub fn install(main_thread: MainThreadMarker, categories: &[NotificationCategory]) {
     // SAFETY: NotificationDelegate adds no instance variables to NSObject, so
     // NSObject's init initializes it.
     let delegate: Retained<NotificationDelegate> =
@@ -109,6 +116,7 @@ pub fn install(main_thread: MainThreadMarker) {
     UNUserNotificationCenter::currentNotificationCenter()
         .setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
     DELEGATE.set(Some(delegate));
+    categories::register(categories);
 }
 
 /// Runs a `push.*` call, which answers through [`bridge::answer`].
@@ -139,7 +147,9 @@ pub(crate) fn call(call: &NativeCall) {
 /// connection options.
 pub fn launch(options: &UISceneConnectionOptions) -> Option<Launch> {
     let response = options.notificationResponse()?;
-    LAUNCHED.set(Some(response.notification().request().identifier()));
+    if !first_report(&response) {
+        return None;
+    }
     match notification_response(&response) {
         Ok(response) => Some(Launch::Notification(response)),
         Err(error) => {
@@ -159,6 +169,24 @@ pub fn registered(token: &NSData) {
     for id in REGISTERING.take() {
         bridge::answer(id, Ok(json!({ "token": token })));
     }
+}
+
+/// A remote notification with `content-available`, which iOS hands the app in
+/// the foreground or in the background: the page receives it now, or once it
+/// runs. The handler is called at once, because the page cannot ask iOS for
+/// more time.
+pub fn background(user_info: &NSDictionary, handler: &DynBlock<dyn Fn(UIBackgroundFetchResult)>) {
+    let result = match json(user_info) {
+        Ok(info) => {
+            bridge::event(BACKGROUND_EVENT, json!({ "userInfo": info }));
+            UIBackgroundFetchResult::NewData
+        }
+        Err(error) => {
+            emit(&HostEvent::Error(error));
+            UIBackgroundFetchResult::Failed
+        }
+    };
+    handler.call((result,));
 }
 
 pub fn registration_failed(error: &NSError) {
@@ -236,19 +264,17 @@ fn schedule(id: CallId, schedule: &Schedule) -> Result<(), Error> {
 
 fn received(notification: &UNNotification) {
     // UIKit calls this only for an app in the foreground, whose scene shows the page.
-    match user_info(notification) {
+    match json(&notification.request().content().userInfo()) {
         Ok(info) => bridge::event(RECEIVED_EVENT, json!({ "userInfo": info })),
         Err(error) => emit(&HostEvent::Error(error)),
     }
 }
 
+/// A response to a notification, which the page receives now or once it
+/// runs: iOS hands the app an action without `foreground` in the background,
+/// launching it without a scene if it is not running.
 fn opened(response: &UNNotificationResponse) {
-    let identifier = response.notification().request().identifier();
-    let launched = LAUNCHED
-        .take()
-        .is_some_and(|launched| launched == identifier);
-    // The response that launched the app reaches the page through `app.launch`.
-    if launched || !bridge::attached() {
+    if !first_report(response) {
         return;
     }
     match notification_response(response) {
@@ -257,14 +283,29 @@ fn opened(response: &UNNotificationResponse) {
     }
 }
 
-fn notification_response(response: &UNNotificationResponse) -> Result<NotificationResponse, Error> {
-    Ok(NotificationResponse {
-        action: response.actionIdentifier().to_string(),
-        user_info: user_info(&response.notification())?,
+/// Records `response` in [`REPORTED`]; false if it was there.
+fn first_report(response: &UNNotificationResponse) -> bool {
+    let identifier = response.notification().request().identifier();
+    REPORTED.with_borrow_mut(|reported| {
+        let first = !reported.contains(&identifier);
+        if first {
+            reported.push(identifier);
+        }
+        first
     })
 }
 
-fn user_info(notification: &UNNotification) -> Result<Value, Error> {
+fn notification_response(response: &UNNotificationResponse) -> Result<NotificationResponse, Error> {
+    let reply = response.downcast_ref::<UNTextInputNotificationResponse>();
+    Ok(NotificationResponse {
+        action: response.actionIdentifier().to_string(),
+        user_info: json(&response.notification().request().content().userInfo())?,
+        text: reply.map(|reply| reply.userText().to_string()),
+    })
+}
+
+/// A notification's `userInfo` as JSON.
+fn json(info: &NSDictionary) -> Result<Value, Error> {
     let unreadable = |detail: String| {
         Error::new(
             ErrorKind::Capability,
@@ -272,8 +313,7 @@ fn user_info(notification: &UNNotification) -> Result<Value, Error> {
             "send notifications whose payload is JSON",
         )
     };
-    let info = notification.request().content().userInfo();
-    let object: &AnyObject = &info;
+    let object: &AnyObject = info;
     // SAFETY: isValidJSONObject accepts any object.
     if !unsafe { NSJSONSerialization::isValidJSONObject(object) } {
         return Err(unreadable("it holds values JSON cannot represent".into()));

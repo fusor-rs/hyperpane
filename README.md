@@ -136,7 +136,7 @@ hyperpane is v0.1 and experimental. Until 1.0, each minor release may change the
 | iPhone and iPad devices | Bundles and IPAs, signed ad hoc and checked locally; signing with a team's identity and profile is not verified, and installing and TestFlight are not built yet |
 | `fusor dev` in a window | macOS only |
 | Threaded worker pools | Manual runs on macOS and in the iPhone Simulator |
-| Push notifications | iPhone Simulator: token and foreground delivery in CI; permission, banners and opening a notification by hand ([capabilities](docs/capabilities.md)) |
+| Push notifications | iPhone Simulator: token, foreground delivery and the service extension's registration in CI; permission, banners, actions and opening a notification by hand; background notifications and images need a real APNs push, not verified yet ([capabilities](docs/capabilities.md)) |
 | Widget | iPhone Simulator: registration and `widget.update` in CI; the widget on the home screen by hand; not verified on devices or HomeView ([capabilities](docs/capabilities.md#widgets)) |
 | Mac Catalyst, visionOS | Not supported |
 

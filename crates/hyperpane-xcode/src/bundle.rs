@@ -1,4 +1,6 @@
 mod assets;
+mod extension;
+mod notification_service;
 mod widget;
 
 pub(crate) use assets::LAUNCH_BACKGROUND;
@@ -94,15 +96,16 @@ impl<'a> Bundle<'a> {
         &self.path
     }
 
-    /// Writes the bundle, its asset catalog and its widget extension,
-    /// replacing only a bundle hyperpane assembled.
+    /// Writes the bundle, its asset catalog and its extensions, replacing
+    /// only a bundle hyperpane assembled.
     pub fn assemble(&self) -> Result<(), Error> {
         let bundle = &self.path;
         remove_previous(bundle, || Ok(bundle.join(BUNDLE_CONFIG).is_file()))?;
         write_bundle(bundle, &self.info, &self.config, self.dist)
             .map_err(|error| cannot_write(bundle, &error, OUT_REMEDY))?;
         self.compile_assets()?;
-        self.build_widget()
+        self.build_widget()?;
+        self.build_notification_service()
     }
 
     /// Links the host `library` into the bundle with the app's entitlements.
@@ -131,6 +134,7 @@ pub(crate) fn run_config(app: &App) -> Result<RunConfig, Error> {
         app.name.clone(),
         &app.scripts,
         app.ios.declared_capabilities(),
+        app.ios.notification_categories(),
     )
 }
 

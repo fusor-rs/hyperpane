@@ -10,6 +10,9 @@ pub(crate) const INFO_PLIST_FILE: &str = "Info.plist";
 pub(crate) const APP_VERSION: &str = "1.0";
 pub(crate) const BUILD_NUMBER: &str = "1";
 const INFO_PLIST: &str = include_str!("Info.plist");
+/// The background mode in which iOS wakes the app for notifications with
+/// `content-available`.
+const REMOTE_NOTIFICATION_MODE: &str = "remote-notification";
 
 pub(crate) fn info_plist(app: &App, platform: &Platform, sdk: &Sdk) -> String {
     let name = escape_xml(&app.name);
@@ -45,7 +48,8 @@ fn launch_screen(ios: &IosDeclaration) -> PlistValue {
     PlistValue::Dict(color.into_iter().collect())
 }
 
-/// The URL schemes and usage descriptions from `[package.metadata.hyperpane.ios]`.
+/// The URL schemes, background push and usage descriptions from
+/// `[package.metadata.hyperpane.ios]`.
 fn declared_keys(ios: &IosDeclaration) -> Vec<(&'static str, PlistValue)> {
     let mut keys = Vec::new();
     if !ios.url_schemes.is_empty() {
@@ -55,6 +59,10 @@ fn declared_keys(ios: &IosDeclaration) -> Vec<(&'static str, PlistValue)> {
             PlistValue::Array(schemes.collect()),
         )]);
         keys.push(("CFBundleURLTypes", PlistValue::Array(vec![url_type])));
+    }
+    if ios.push.as_ref().is_some_and(|push| push.background) {
+        let mode = PlistValue::String(REMOTE_NOTIFICATION_MODE.into());
+        keys.push(("UIBackgroundModes", PlistValue::Array(vec![mode])));
     }
     let descriptions = ios
         .usage
@@ -83,10 +91,12 @@ pub(crate) mod tests {
 
     #[test]
     fn declarations_map_to_bundle_keys() {
+        let category = json!({ "id": "order", "actions": [{ "id": "track", "title": "Track" }] });
         let orders = json!({
             "capabilities": ["push"],
             "url-schemes": ["orders"],
             "usage": { "location": "Shows the stores near you.", "camera": "Scans receipts." },
+            "push": { "background": true, "categories": [category] },
         });
         let orders_keys = concat!(
             "  <key>CFBundleURLTypes</key>\n",
@@ -98,17 +108,32 @@ pub(crate) mod tests {
             "      </array>\n",
             "    </dict>\n",
             "  </array>\n",
+            "  <key>UIBackgroundModes</key>\n",
+            "  <array>\n",
+            "    <string>remote-notification</string>\n",
+            "  </array>\n",
             "  <key>NSCameraUsageDescription</key>\n",
             "  <string>Scans receipts.</string>\n",
             "  <key>NSLocationWhenInUseUsageDescription</key>\n",
             "  <string>Shows the stores near you.</string>\n",
         );
-        for (ios, keys, capabilities) in [
-            (IosDeclaration::default(), "", json!([])),
+        let order_category = json!([{
+            "id": "order",
+            "actions": [{
+                "id": "track",
+                "title": "Track",
+                "foreground": false,
+                "destructive": false,
+                "input": null,
+            }],
+        }]);
+        for (ios, keys, capabilities, categories) in [
+            (IosDeclaration::default(), "", json!([]), json!([])),
             (
                 serde_json::from_value(orders).unwrap(),
                 orders_keys,
                 json!(["push"]),
+                order_category,
             ),
         ] {
             let app = orders_app(ios);
@@ -116,8 +141,9 @@ pub(crate) mod tests {
             let bundle = (
                 plist_entries(&declared_keys(&app.ios), 1),
                 config["capabilities"].clone(),
+                config["notification_categories"].clone(),
             );
-            assert_eq!(bundle, (keys.to_owned(), capabilities));
+            assert_eq!(bundle, (keys.to_owned(), capabilities, categories));
         }
     }
 

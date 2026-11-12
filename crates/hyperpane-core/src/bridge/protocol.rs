@@ -53,12 +53,16 @@ pub enum Launch {
 }
 
 /// How the person responded to a notification: `action` is
-/// `com.apple.UNNotificationDefaultActionIdentifier` when they tapped it.
+/// `com.apple.UNNotificationDefaultActionIdentifier` when they tapped it, or
+/// the `id` of the action they chose.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NotificationResponse {
     pub action: String,
     pub user_info: Value,
+    /// What the person typed, for an action with a text input.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 /// A call that may be answered later. Each document numbers its calls from 1,

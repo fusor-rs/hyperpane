@@ -2,8 +2,8 @@
 //! it makes to native capabilities, and events the host sends it.
 //!
 //! The host attaches the page with [`attach`] before its web view or its
-//! scene can call the bridge: every other function but [`attached`] expects
-//! the page and panics without it.
+//! scene can call the bridge: every other function but [`event`] expects the
+//! page and panics without it.
 mod protocol;
 
 use crate::{Capability, Error, ErrorKind, HostEvent, emit, host::url_origin};
@@ -48,6 +48,9 @@ struct Bridge {
 thread_local! {
     /// The one owner of the web view. WebKit and UIKit call the host on the main thread.
     static BRIDGE: RefCell<Option<Bridge>> = const { RefCell::new(None) };
+    /// Events sent before the host attached the page: iOS reports notifications
+    /// to an app it launches in the background, where no scene shows a page.
+    static EARLY: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Hands the page served from `origin` to the bridge, with what launched the
@@ -66,14 +69,8 @@ pub fn attach(
         capabilities,
         document: 0,
         listening: false,
-        queue: Vec::new(),
+        queue: EARLY.take(),
     }));
-}
-
-/// Whether there is a page yet; UIKit can report a notification before the
-/// scene that shows the page connects.
-pub fn attached() -> bool {
-    BRIDGE.with_borrow(Option::is_some)
 }
 
 fn with_bridge<T>(action: impl FnOnce(&mut Bridge) -> T) -> T {
@@ -104,9 +101,14 @@ pub fn opened(url: &str) {
     event(OPENED_EVENT, json!({ "url": url }));
 }
 
-/// Sends the page an event, now or when it listens.
+/// Sends the page an event, now or when it listens, even when the host has
+/// not attached the page yet.
 pub fn event(name: &'static str, data: Value) {
-    with_bridge(|bridge| bridge.send(Event { name, data }));
+    let event = Event { name, data };
+    BRIDGE.with_borrow_mut(|bridge| match bridge {
+        Some(bridge) => bridge.send(event),
+        None => EARLY.with_borrow_mut(|early| early.push(event)),
+    });
 }
 
 /// A new document replaced the page; it receives events once it listens.
@@ -341,6 +343,23 @@ mod tests {
             }
             assert_eq!(*recording.0.borrow(), delivered, "{steps:?}");
         }
+    }
+
+    #[test]
+    fn events_before_the_page_is_attached_reach_it_when_it_listens() {
+        opened("consumer://early");
+        let recording = attach_recording();
+        assert!(recording.0.borrow().is_empty());
+        receive(&message(
+            "hyperpane://localhost/",
+            r#"{"type":"listen","events":["app.opened"]}"#,
+        ));
+        assert_eq!(
+            *recording.0.borrow(),
+            [
+                r#"window.hyperpane.receive({"type":"event","name":"app.opened","data":{"url":"consumer://early"}})"#
+            ]
+        );
     }
 
     #[test]

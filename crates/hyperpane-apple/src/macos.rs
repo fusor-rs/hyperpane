@@ -59,7 +59,13 @@ pub(crate) fn load() -> Result<RunConfig, Error> {
                 "pass the directory that `fusor build` wrote, or --url <address>",
             )
         })?;
-    RunConfig::new(source, arguments.name, &arguments.scripts, Vec::new())
+    RunConfig::new(
+        source,
+        arguments.name,
+        &arguments.scripts,
+        Vec::new(),
+        Vec::new(),
+    )
 }
 
 /// Opens the window and runs the event loop until the window closes. Returns

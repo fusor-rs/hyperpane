@@ -19,7 +19,17 @@ const PUSH_PAYLOAD: &str = concat!(
     "/../../tests/consumer/push.json"
 );
 const BUNDLE_ID: &str = "build.fusor.hyperpane.consumer";
-const WIDGET_ID: &str = "build.fusor.hyperpane.consumer.widget";
+/// The extension points and identifiers of the consumer's extensions.
+const EXTENSIONS: [(&str, &str); 2] = [
+    (
+        "com.apple.widgetkit-extension",
+        "build.fusor.hyperpane.consumer.widget",
+    ),
+    (
+        "com.apple.usernotifications.service",
+        "build.fusor.hyperpane.consumer.notification-service",
+    ),
+];
 const TIMEOUT_SECONDS: &str = "180";
 
 /// Runs the consumer and returns the host's events. `on_ready` runs once, on
@@ -71,12 +81,12 @@ fn push_to_consumer() {
         .expect("xcrun runs");
 }
 
-/// The widget extensions of the booted simulator with the consumer's widget's
-/// identifier.
-fn registered_widgets() -> String {
+/// The extensions of the booted simulator for extension `point` with
+/// identifier `id`.
+fn registered_extensions(point: &str, id: &str) -> String {
     let listing = Command::new("xcrun")
         .args(["simctl", "spawn", "booted", "pluginkit", "-m"])
-        .args(["-p", "com.apple.widgetkit-extension", "-i", WIDGET_ID])
+        .args(["-p", point, "-i", id])
         .output()
         .expect("xcrun runs");
     String::from_utf8(listing.stdout).expect("pluginkit writes UTF-8")
@@ -168,6 +178,8 @@ fn consumer_runs_in_the_ios_simulator() {
     let push = json!({ "token_hex": true, "received": { "route": "/details" } });
     let events = run_consumer(&["--ios"], push_to_consumer);
     assert_consumer_ran(&events, "iPhone", "ios", &push, &json!({ "ok": null }));
-    let widgets = registered_widgets();
-    assert!(widgets.contains(WIDGET_ID), "{widgets}");
+    for (point, id) in EXTENSIONS {
+        let extensions = registered_extensions(point, id);
+        assert!(extensions.contains(id), "{extensions}");
+    }
 }
