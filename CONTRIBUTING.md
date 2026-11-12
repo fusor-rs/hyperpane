@@ -63,8 +63,10 @@ Run `just check` before considering a change complete:
 The consumer tests launch real WebKit. `just consumer` opens a window for a few
 seconds; `just consumer-ios` uses a booted iPhone simulator, or boots the first
 iPhone of the newest iOS runtime. It sends the app a notification with
-`xcrun simctl push booted` and asks `pluginkit` in the booted simulator for the
-app's widget, so keep at most one simulator booted.
+`xcrun simctl push booted`, grants the app location access and sets a
+simulated position, which it clears afterwards, writes the simulator's
+pasteboard and puts back the text it held, and asks `pluginkit` in the booted
+simulator for the app's extensions, so keep at most one simulator booted.
 
 A change to what the host serves, the bridge or the bundle needs both consumer
 tests. The loopback mode for shared-memory publications is not in the consumer
