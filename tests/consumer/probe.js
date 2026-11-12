@@ -144,7 +144,11 @@
     ])),
     settings: await settle(hyperpane.call('settings.open')),
     location: await settle(locate()),
-    biometrics: await settle(hyperpane.call('biometrics.status')),
+    biometrics: {
+      status: await settle(hyperpane.call('biometrics.status')),
+      // LocalAuthentication raises an exception for an empty reason; the host refuses it first.
+      authenticate: await settle(hyperpane.call('biometrics.authenticate', { reason: '' })),
+    },
     // Arguments each capability refuses before it presents anything, which would wait for a tap.
     share: await settle(hyperpane.call('share.show', {})),
     photos: await settle(hyperpane.call('photos.pick', { limit: -1 })),

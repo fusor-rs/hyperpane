@@ -1,6 +1,9 @@
 use crate::answer_on_main;
 use block2::RcBlock;
-use hyperpane_core::bridge::{self, CallId, NativeCall};
+use hyperpane_core::{
+    Error, ErrorKind,
+    bridge::{self, CallId, NativeCall},
+};
 use objc2::runtime::Bool;
 use objc2_foundation::{NSError, NSString};
 use objc2_local_authentication::{LABiometryType, LAContext, LAError, LAPolicy};
@@ -22,10 +25,14 @@ struct Authentication {
 pub(crate) fn call(call: &NativeCall) {
     match call.name.as_str() {
         "biometrics.status" => bridge::answer(call.id, Ok(status())),
-        "biometrics.authenticate" => match call.arguments(CALLS_REMEDY) {
-            Ok(Authentication { reason }) => authenticate(call.id, &reason),
-            Err(error) => bridge::answer(call.id, Err(error)),
-        },
+        "biometrics.authenticate" => {
+            let started = call
+                .arguments(CALLS_REMEDY)
+                .and_then(|Authentication { reason }| authenticate(call.id, &reason));
+            if let Err(error) = started {
+                bridge::answer(call.id, Err(error));
+            }
+        }
         _ => bridge::answer(call.id, Err(call.unknown(CALLS_REMEDY))),
     }
 }
@@ -51,7 +58,15 @@ fn status() -> Value {
 
 /// The context stays alive while LocalAuthentication evaluates it, and its
 /// reply runs on a queue of its own.
-fn authenticate(id: CallId, reason: &str) {
+fn authenticate(id: CallId, reason: &str) -> Result<(), Error> {
+    // LAContext.h: an empty reason raises NSInvalidArgumentException, which ends the app.
+    if reason.is_empty() {
+        return Err(Error::new(
+            ErrorKind::Capability,
+            "biometrics.authenticate needs a reason that is not empty",
+            CALLS_REMEDY,
+        ));
+    }
     let reply = RcBlock::new(move |authenticated: Bool, error: *mut NSError| {
         // SAFETY: LocalAuthentication passes nil or an NSError that lives while the reply runs.
         let error = unsafe { error.as_ref() };
@@ -68,6 +83,7 @@ fn authenticate(id: CallId, reason: &str) {
     unsafe {
         context.evaluatePolicy_localizedReason_reply(POLICY, &NSString::from_str(reason), &reply);
     }
+    Ok(())
 }
 
 /// The name of a LocalAuthentication error, as `LAError.h` spells it.

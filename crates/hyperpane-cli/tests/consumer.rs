@@ -234,7 +234,10 @@ fn consumer_runs_in_a_macos_window() {
             "haptics": unavailable("haptics.impact"),
             "settings": unavailable("settings.open"),
             "location": unavailable("location.current"),
-            "biometrics": unavailable("biometrics.status"),
+            "biometrics": {
+                "status": unavailable("biometrics.status"),
+                "authenticate": unavailable("biometrics.authenticate"),
+            },
             "share": unavailable("share.show"),
             "photos": unavailable("photos.pick"),
             "files": unavailable("files.pick"),
@@ -256,8 +259,8 @@ fn consumer_runs_in_the_ios_simulator() {
     copy_to_pasteboard(&pasteboard);
     simctl(&["location", "booted", "clear"]);
     let mut capabilities = assert_consumer_ran(&events, "iPhone", "ios");
-    let biometrics = capabilities.as_object_mut().unwrap().remove("biometrics");
-    assert_face_id(&biometrics.unwrap());
+    let biometrics = capabilities["biometrics"].as_object_mut().unwrap();
+    assert_face_id(&biometrics.remove("status").unwrap());
     assert_eq!(
         capabilities,
         json!({
@@ -269,6 +272,13 @@ fn consumer_runs_in_the_ios_simulator() {
             "haptics": { "ok": [null, null, null] },
             "settings": { "kind": "capability", "remedy": UNDECLARED_SETTINGS },
             "location": { "ok": { "latitude": 52.3676, "longitude": 4.9041, "granted": true } },
+            "biometrics": {
+                "authenticate": {
+                    "kind": "capability",
+                    "remedy": "use the calls and arguments docs/capabilities.md lists under \
+                        \"Biometrics\"",
+                },
+            },
             "share": {
                 "kind": "capability",
                 "remedy": "use the calls and arguments docs/capabilities.md lists under \"Share\"",

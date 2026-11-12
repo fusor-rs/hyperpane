@@ -399,7 +399,7 @@ face-id = "Unlocks your saved cards."
 | Call | Arguments | Result |
 | --- | --- | --- |
 | `biometrics.status` | none | `{ available, biometry, error }` |
-| `biometrics.authenticate` | `{ reason }`: why the app asks, shown with Touch ID | `{ authenticated, error, message }`, once the person has looked or touched, or cancelled |
+| `biometrics.authenticate` | `{ reason }`: why the app asks, shown with Touch ID; an empty one fails with an error of kind `capability` | `{ authenticated, error, message }`, once the person has looked or touched, or cancelled |
 
 `biometry` is `faceID`, `touchID`, `opticID` or `none`. `available` says
 whether the app can authenticate now; when it cannot, `error` says why, such
