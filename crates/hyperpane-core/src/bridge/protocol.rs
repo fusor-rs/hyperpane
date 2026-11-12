@@ -67,7 +67,7 @@ pub struct NotificationResponse {
 
 /// A call that may be answered later. Each document numbers its calls from 1,
 /// so the answer goes only to the document that made the call.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct CallId {
     pub(super) document: u64,
     pub(super) number: u64,

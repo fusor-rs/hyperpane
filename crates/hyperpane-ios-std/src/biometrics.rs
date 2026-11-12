@@ -1,14 +1,15 @@
-use crate::answer_on_main;
 use block2::RcBlock;
+use dispatch2::DispatchQueue;
 use hyperpane_core::{
     Error, ErrorKind,
     bridge::{self, CallId, NativeCall},
 };
-use objc2::runtime::Bool;
+use objc2::{rc::Retained, runtime::Bool};
 use objc2_foundation::{NSError, NSString};
 use objc2_local_authentication::{LABiometryType, LAContext, LAError, LAPolicy};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::cell::RefCell;
 
 const CALLS_REMEDY: &str =
     "use the calls and arguments docs/capabilities.md lists under \"Biometrics\"";
@@ -18,6 +19,13 @@ const POLICY: LAPolicy = LAPolicy::DeviceOwnerAuthenticationWithBiometrics;
 #[derive(Deserialize)]
 struct Authentication {
     reason: String,
+}
+
+thread_local! {
+    /// The contexts of the `biometrics.authenticate` calls that wait for the
+    /// person: LAContext.h cancels an evaluation whose context is deallocated.
+    static EVALUATING: RefCell<Vec<(CallId, Retained<LAContext>)>> =
+        const { RefCell::new(Vec::new()) };
 }
 
 /// Runs a `biometrics.*` call; `biometrics.authenticate` answers once the
@@ -56,8 +64,7 @@ fn status() -> Value {
     })
 }
 
-/// The context stays alive while LocalAuthentication evaluates it, and its
-/// reply runs on a queue of its own.
+/// LocalAuthentication runs the reply on a queue of its own.
 fn authenticate(id: CallId, reason: &str) -> Result<(), Error> {
     // LAContext.h: an empty reason raises NSInvalidArgumentException, which ends the app.
     if reason.is_empty() {
@@ -75,7 +82,7 @@ fn authenticate(id: CallId, reason: &str) -> Result<(), Error> {
             "error": error.map(error_name),
             "message": error.map(|error| error.localizedDescription().to_string()),
         });
-        answer_on_main(id, Ok(outcome));
+        DispatchQueue::main().exec_async(move || answered(id, outcome));
     });
     // SAFETY: a new context has no state to share.
     let context = unsafe { LAContext::new() };
@@ -83,7 +90,14 @@ fn authenticate(id: CallId, reason: &str) -> Result<(), Error> {
     unsafe {
         context.evaluatePolicy_localizedReason_reply(POLICY, &NSString::from_str(reason), &reply);
     }
+    EVALUATING.with_borrow_mut(|contexts| contexts.push((id, context)));
     Ok(())
+}
+
+/// Answers call `id`, on the main thread, and lets go of its context.
+fn answered(id: CallId, outcome: Value) {
+    EVALUATING.with_borrow_mut(|contexts| contexts.retain(|(call, _)| *call != id));
+    bridge::answer(id, Ok(outcome));
 }
 
 /// The name of a LocalAuthentication error, as `LAError.h` spells it.
