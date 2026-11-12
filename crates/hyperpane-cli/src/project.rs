@@ -221,7 +221,7 @@ mod tests {
             ErrorKind::Configuration,
             "[package.metadata.hyperpane] in /orders/Cargo.toml is invalid: \
                 unknown variant `contacts`, expected one of \
-                `camera`, `microphone`, `location`, `face-id`, `photo-library-add`",
+                `camera`, `microphone`, `location`, `face-id`, `photo-library-add`, `local-network`",
             "correct it as docs/ios.md describes under \"Declaring the app\"",
         );
         let contacts = json!({ "ios": { "usage": { "contacts": "Finds your friends." } } });

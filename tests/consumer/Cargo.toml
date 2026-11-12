@@ -32,6 +32,7 @@ capabilities = [
   "files",
 ]
 url-schemes = ["consumer"]
+remote-origins = ["https://*.local"]
 icon = "icon.png"
 launch-background = "#DF5036"
 widget = { name = "Consumer" }
@@ -39,6 +40,7 @@ widget = { name = "Consumer" }
 [package.metadata.hyperpane.ios.usage]
 location = "Shows where the probe runs."
 face-id = "Checks the probe's Face ID status."
+local-network = "Opens pages of stations on the local network."
 
 [package.metadata.hyperpane.ios.push]
 background = true

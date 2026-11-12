@@ -105,11 +105,19 @@ These go into the top frame only.
 
 ### Navigation
 
-A navigation to the page's own origin, or to a non-web URL such as `about:` or
-`blob:`, stays in the web view. A navigation to an `http` or `https` URL on any
-other origin is cancelled and the URL opens in the system browser, Safari on
-iOS. On macOS, `window.open` follows the same rule for other origins and does
-nothing for the page's own origin; on iOS it does nothing.
+A navigation to the app's origins, or to a non-web URL such as `about:` or
+`blob:`, stays in the web view. The app's origins are the one the host serves
+and, on iOS, the remote origins the app declares in `ios.remote-origins`
+([ios.md](ios.md#remote-origins)). A navigation to an `http` or `https` URL on
+any other origin, including a server redirect to one, is cancelled and the URL
+opens in the system browser, Safari on iOS. The rule applies to every frame,
+iframes included. On macOS, `window.open` follows the same rule for other
+origins and does nothing for the app's origins; on iOS it does nothing.
+
+A navigation that fails, such as one to a host that does not answer or whose
+certificate the device does not trust, leaves the current page in place, and
+the host reports nothing. A page can check first with
+`fetch(url, { mode: 'no-cors' })`, which rejects in those cases.
 
 ### The bridge
 
@@ -155,9 +163,10 @@ background. Each new document listens again: a load, a reload, or the reload
 after WebKit terminated the page's process.
 Navigations inside the page, such as fusor's router, keep listening.
 
-The host accepts messages only from frames whose URL is on the page's origin.
-A message from any other frame, such as an `about:srcdoc` or third-party
-iframe, is refused with an `error` event of kind `web-view` that names the
+The host injects its scripts into every page the web view shows, so pages of
+declared remote origins get `window.hyperpane` too. It accepts messages only
+from frames whose URL is on one of the app's origins. A message from any other
+frame, such as an `about:srcdoc` or third-party iframe, is refused with an `error` event of kind `web-view` that names the
 frame's origin, and gets no answer; wry drops messages from `blob:` and
 `data:` frames before they reach the host. A message of no known shape gets an
 `error` event too and is otherwise ignored.

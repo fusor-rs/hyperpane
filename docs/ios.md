@@ -39,7 +39,8 @@ service-extension = true
 | `bundle-id` | `build.fusor.hyperpane` | `CFBundleIdentifier`. |
 | `ios.capabilities` | none | The native capabilities the page calls, and their entitlements; see [capabilities.md](capabilities.md). |
 | `ios.url-schemes` | none | `CFBundleURLTypes`: URLs with these schemes open the app. |
-| `ios.usage` | none | One usage description per key, which iOS shows when it asks the person for access (table below). The `location` and `biometrics` capabilities need theirs. |
+| `ios.remote-origins` | none | Origins on the network whose pages the web view shows as the app's own ([Remote origins](#remote-origins)). |
+| `ios.usage` | none | One usage description per key, which iOS shows when it asks the person for access (table below). The `location` and `biometrics` capabilities need theirs, and so does a remote origin on the local network. |
 | `ios.icon` | none | The app icon: one 1024 by 1024 pixel PNG, relative to `Cargo.toml`. Without one, iOS shows a blank icon. |
 | `ios.launch-background` | none | The color iOS shows while the app launches, written `#RRGGBB`. Without one, the launch screen shows the system background. |
 | `ios.widget` | none | A home-screen widget whose gallery name is `name` and whose content the page writes ([Extensions](#extensions), [capabilities.md](capabilities.md#widgets)). |
@@ -52,10 +53,59 @@ service-extension = true
 | `location` | `NSLocationWhenInUseUsageDescription`, which the `location` capability needs |
 | `face-id` | `NSFaceIDUsageDescription`, which the `biometrics` capability needs |
 | `photo-library-add` | `NSPhotoLibraryAddUsageDescription` |
+| `local-network` | `NSLocalNetworkUsageDescription`, which a remote origin whose host ends in `.local` needs |
 
 `--name` and `--bundle-id` override the declared values. An unknown key or
 value stops the CLI with a `configuration` error that names it. `--dist` and
 `--url` read no manifest, so with them only the flags and the defaults apply.
+
+### Remote origins
+
+An app can show pages that a server on the network serves, such as a device in
+the home whose name differs per household:
+
+```toml
+[package.metadata.hyperpane.ios]
+remote-origins = ["https://*.local"]
+
+[package.metadata.hyperpane.ios.usage]
+local-network = "Opens your station's pages."
+```
+
+Each entry is `https://` and a lowercase host, optionally followed by `:port`;
+without one, only the default port matches, and `:443` is refused. A first
+label of `*` matches exactly one label: `https://*.local` matches
+`https://kitchen.local`, but neither `https://a.kitchen.local` nor
+`https://kitchen.local:8443`. Only `https` origins can be declared. A pattern
+that does not follow these rules stops the CLI with a `configuration` error, as
+does a `.local` host without the `local-network` usage description: iOS asks
+the person before the app reaches the local network.
+
+Pages on a matching origin stay in the web view instead of opening in Safari,
+get `window.hyperpane`, and may make the calls of the app's declared
+capabilities, as the app's own pages do ([consumption.md](consumption.md)).
+Every other origin still opens in Safari and gets no answer from the bridge.
+
+The app always starts at its bundled page, which leads to the remote one; for
+example it asks for the station's name once, keeps it in `localStorage`, and
+calls `location.assign("https://" + name + ".local/")`. From there:
+
+- the web view has no back gesture; `history.back()` or a link to
+  `hyperpane://localhost/` returns to the bundled page;
+- when iOS terminated the page's process, the host reloads the remote page;
+- the next launch starts at the bundled page again.
+
+WebKit checks the server's certificate against the device's trust store: a
+private certificate authority works once the person installs its root and
+turns on full trust for it (Settings > General > About > Certificate Trust
+Settings). If the certificate is not trusted, or the host does not answer, the
+navigation fails and the bundled page stays ([consumption.md](consumption.md#navigation)).
+
+In the simulator, `xcrun simctl keychain <udid> add-root-cert <root.pem>`
+trusts a root fully, and a host on the Mac answers at its `.local` name
+(`scutil --get LocalHostName`). `simctl` cannot remove a root it added; it is
+a row of `tsettings` in the simulator's
+`data/private/var/protected/trustd/private/TrustStore.sqlite3`.
 
 ### Opening the app with a URL
 
@@ -231,7 +281,8 @@ tracking are not declared.
 `hyperpane.json` holds the host's run configuration. The publication path in
 it is relative and resolves against the bundle; scripts given with `--script`
 are stored inline, `capabilities` are the declared ones, and
-`notification_categories` are the `categories` of `ios.push`:
+`notification_categories` are the `categories` of `ios.push` and
+`remote_origins` are `ios.remote-origins`:
 
 ```json
 {
@@ -239,7 +290,8 @@ are stored inline, `capabilities` are the declared ones, and
   "name": "Consumer",
   "scripts": [],
   "capabilities": ["push"],
-  "notification_categories": []
+  "notification_categories": [],
+  "remote_origins": []
 }
 ```
 

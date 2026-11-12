@@ -95,6 +95,7 @@ pub(crate) mod tests {
         let orders = json!({
             "capabilities": ["push"],
             "url-schemes": ["orders"],
+            "remote-origins": ["https://hub.example.com"],
             "usage": { "location": "Shows the stores near you.", "camera": "Scans receipts." },
             "push": { "background": true, "categories": [category] },
         });
@@ -127,13 +128,14 @@ pub(crate) mod tests {
                 "input": null,
             }],
         }]);
-        for (ios, keys, capabilities, categories) in [
-            (IosDeclaration::default(), "", json!([]), json!([])),
+        for (ios, keys, capabilities, categories, origins) in [
+            (Default::default(), "", json!([]), json!([]), json!([])),
             (
                 serde_json::from_value(orders).unwrap(),
                 orders_keys,
                 json!(["push"]),
                 order_category,
+                json!(["https://hub.example.com"]),
             ),
         ] {
             let app = orders_app(ios);
@@ -142,8 +144,9 @@ pub(crate) mod tests {
                 plist_entries(&declared_keys(&app.ios), 1),
                 config["capabilities"].clone(),
                 config["notification_categories"].clone(),
+                config["remote_origins"].clone(),
             );
-            assert_eq!(bundle, (keys.to_owned(), capabilities, categories));
+            assert_eq!(bundle, (keys.to_owned(), capabilities, categories, origins));
         }
     }
 

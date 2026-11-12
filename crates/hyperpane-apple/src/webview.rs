@@ -1,7 +1,7 @@
 use hyperpane_core::{
     Error, ErrorKind, Host, HostEvent, SCHEME,
     bridge::{self, Capabilities, Launch, Page},
-    emit, leaves_app,
+    emit,
 };
 use std::{error, rc::Rc};
 use wry::{
@@ -37,7 +37,7 @@ pub(crate) fn show(
     launch: Option<Launch>,
     capabilities: Rc<dyn Capabilities>,
 ) -> Result<(), Error> {
-    let origin = host.origin().to_owned();
+    let origins = host.origins();
     let webview = builder(host).build(window).map_err(|error| {
         Error::new(
             ErrorKind::WebView,
@@ -45,7 +45,7 @@ pub(crate) fn show(
             "check that WebKit is available to this process",
         )
     })?;
-    bridge::attach(Box::new(WebPage(webview)), origin, launch, capabilities);
+    bridge::attach(Box::new(WebPage(webview)), origins, launch, capabilities);
     Ok(())
 }
 
@@ -53,8 +53,8 @@ pub(crate) fn show(
 /// what an empty `UILaunchScreen` shows, so there is no flash before the
 /// first paint. Setting a fixed color here would ignore dark mode.
 fn builder(host: Host) -> WebViewBuilder<'static> {
-    let origin = host.origin().to_owned();
-    let window_origin = origin.clone();
+    let origins = host.origins();
+    let window_origins = origins.clone();
     let generation = host.generation().map(str::to_owned);
     let mut builder = WebViewBuilder::new()
         .with_url(host.start_url())
@@ -72,14 +72,14 @@ fn builder(host: Host) -> WebViewBuilder<'static> {
             }),
         })
         .with_navigation_handler(move |url| {
-            let leaves = leaves_app(&url, &origin);
+            let leaves = origins.leaves_app(&url);
             if leaves {
                 open_in_browser(&url);
             }
             !leaves
         })
         .with_new_window_req_handler(move |url, _features| {
-            if leaves_app(&url, &window_origin) {
+            if window_origins.leaves_app(&url) {
                 open_in_browser(&url);
             }
             NewWindowResponse::Deny

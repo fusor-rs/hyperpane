@@ -10,12 +10,14 @@ mod event;
 mod host;
 mod loopback;
 mod notification;
+mod origin;
 mod publication;
 
 pub use capability::{Capability, WIDGET_DOCUMENT_KEY, app_group};
 pub use config::{BUNDLE_CONFIG, DEFAULT_NAME, HOST_BINARY, RunConfig, Source};
 pub use error::{Error, ErrorKind};
 pub use event::{HostEvent, emit};
-pub use host::{Host, SCHEME, leaves_app};
+pub use host::{Host, SCHEME};
 pub use notification::{NotificationAction, NotificationCategory, TextInput};
+pub use origin::{AppOrigins, RemoteOrigin};
 pub use publication::Publication;

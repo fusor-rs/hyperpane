@@ -129,13 +129,15 @@ impl<'a> Bundle<'a> {
 
 /// What the bundle's `hyperpane.json` holds.
 pub(crate) fn run_config(app: &App) -> Result<RunConfig, Error> {
-    RunConfig::new(
+    let mut config = RunConfig::new(
         Source::Publication(BUNDLE_PUBLICATION.into()),
         app.name.clone(),
         &app.scripts,
         app.ios.declared_capabilities(),
         app.ios.notification_categories(),
-    )
+    )?;
+    config.remote_origins = app.ios.remote_origins.clone();
+    Ok(config)
 }
 
 fn write_bundle(bundle: &Path, info: &str, config: &RunConfig, dist: &Path) -> io::Result<()> {

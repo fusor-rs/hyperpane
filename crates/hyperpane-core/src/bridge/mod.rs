@@ -6,7 +6,7 @@
 //! page and panics without it.
 mod protocol;
 
-use crate::{Capability, Error, ErrorKind, HostEvent, emit, host::url_origin};
+use crate::{AppOrigins, Capability, Error, ErrorKind, HostEvent, emit, origin::url_origin};
 use http::Request;
 pub use protocol::{CallId, Launch, NativeCall, NotificationResponse};
 use protocol::{Event, HostMessage, Outcome, PageMessage};
@@ -37,7 +37,7 @@ pub trait Capabilities {
 /// The page the host shows, and the events it has not received yet.
 struct Bridge {
     page: Box<dyn Page>,
-    origin: String,
+    origins: AppOrigins,
     launch: Option<Launch>,
     capabilities: Rc<dyn Capabilities>,
     document: u64,
@@ -58,13 +58,13 @@ thread_local! {
 /// or its scene can call any other function of the bridge.
 pub fn attach(
     page: Box<dyn Page>,
-    origin: String,
+    origins: AppOrigins,
     launch: Option<Launch>,
     capabilities: Rc<dyn Capabilities>,
 ) {
     BRIDGE.set(Some(Bridge {
         page,
-        origin,
+        origins,
         launch,
         capabilities,
         document: 0,
@@ -139,17 +139,18 @@ impl Bridge {
         }
     }
 
-    /// Refuses messages from frames of other origins, such as a third-party
-    /// iframe. Returns the capability call to run natively, if any.
+    /// Refuses messages from frames of origins that are not the app's, such
+    /// as a third-party iframe. Returns the capability call to run natively,
+    /// if any.
     fn receive(&mut self, request: &Request<String>) -> Result<Option<NativeCall>, Error> {
         let uri = request.uri().to_string();
         let origin = url_origin(&uri);
-        if origin != self.origin {
+        if !self.origins.contains(origin) {
             return Err(Error::new(
                 ErrorKind::WebView,
                 format!(
                     "refused a message from {origin}, which is not the app's origin {}",
-                    self.origin
+                    self.origins.served()
                 ),
                 "post messages to the host only from the app's own pages",
             ));
@@ -248,7 +249,7 @@ mod tests {
     use super::{
         Capabilities, NativeCall, Page, answer, attach, load_started, opened, receive, with_bridge,
     };
-    use crate::{Error, ErrorKind};
+    use crate::{AppOrigins, Error, ErrorKind, RemoteOrigin};
     use http::Request;
     use serde_json::json;
     use std::{cell::RefCell, error, rc::Rc};
@@ -277,10 +278,14 @@ mod tests {
     }
 
     fn attach_recording() -> Recording {
+        attach_with_remote(Vec::new())
+    }
+
+    fn attach_with_remote(remote: Vec<RemoteOrigin>) -> Recording {
         let recording = Recording::default();
         attach(
             Box::new(recording.clone()),
-            ORIGIN.to_owned(),
+            AppOrigins::new(ORIGIN.to_owned(), remote),
             None,
             Rc::new(Unanswered),
         );
@@ -363,27 +368,54 @@ mod tests {
     }
 
     #[test]
-    fn messages_from_other_origins_are_refused() {
+    fn messages_from_origins_that_are_not_the_app_s_are_refused() {
         let call = r#"{"type":"call","id":1,"name":"app.launch","args":{}}"#;
-        let recording = attach_recording();
-        let refused = with_bridge(|bridge| bridge.receive(&message("https://evil.example/", call)));
-        assert_eq!(
-            refused.map(|native| native.is_none()),
-            Err(Error::new(
+        let answered = r#"window.hyperpane.receive({"type":"result","id":1,"ok":null})"#;
+        let refused = |origin: &str| {
+            Error::new(
                 ErrorKind::WebView,
-                "refused a message from https://evil.example, \
-                    which is not the app's origin hyperpane://localhost",
+                format!(
+                    "refused a message from {origin}, \
+                        which is not the app's origin hyperpane://localhost"
+                ),
                 "post messages to the host only from the app's own pages",
-            ))
-        );
-        assert!(recording.0.borrow().is_empty());
-        let accepted =
-            with_bridge(|bridge| bridge.receive(&message("hyperpane://localhost/x", call)));
-        assert_eq!(accepted.map(|native| native.is_none()), Ok(true));
-        assert_eq!(
-            *recording.0.borrow(),
-            [r#"window.hyperpane.receive({"type":"result","id":1,"ok":null})"#]
-        );
+            )
+        };
+        let stations = RemoteOrigin::try_from("https://*.local".to_owned()).unwrap();
+        for (uri, remote, expected) in [
+            ("hyperpane://localhost/x", vec![], Ok(())),
+            (
+                "https://evil.example/",
+                vec![],
+                Err(refused("https://evil.example")),
+            ),
+            (
+                "https://kitchen.local/",
+                vec![],
+                Err(refused("https://kitchen.local")),
+            ),
+            ("https://kitchen.local/", vec![stations.clone()], Ok(())),
+            (
+                "https://evil.example/",
+                vec![stations.clone()],
+                Err(refused("https://evil.example")),
+            ),
+            (
+                "https://kitchen.local:8443/",
+                vec![stations],
+                Err(refused("https://kitchen.local:8443")),
+            ),
+        ] {
+            let recording = attach_with_remote(remote);
+            let received = with_bridge(|bridge| bridge.receive(&message(uri, call)));
+            assert_eq!(
+                received.map(|native| assert!(native.is_none())),
+                expected,
+                "{uri}"
+            );
+            let delivered: &[&str] = if expected.is_ok() { &[answered] } else { &[] };
+            assert_eq!(*recording.0.borrow(), delivered, "{uri}");
+        }
     }
 
     #[test]

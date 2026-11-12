@@ -1,4 +1,4 @@
-use crate::{Capability, Error, ErrorKind, NotificationCategory};
+use crate::{Capability, Error, ErrorKind, NotificationCategory, RemoteOrigin};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -30,6 +30,8 @@ pub struct RunConfig {
     /// What the app declared in `ios.push.categories`, which the host
     /// registers with iOS; nothing on macOS.
     pub notification_categories: Vec<NotificationCategory>,
+    /// What the app declared in `ios.remote-origins`; nothing on macOS.
+    pub remote_origins: Vec<RemoteOrigin>,
 }
 
 /// Where the pages come from.
@@ -71,6 +73,7 @@ impl RunConfig {
                 .collect::<Result<_, _>>()?,
             capabilities,
             notification_categories,
+            remote_origins: Vec::new(),
         })
     }
 

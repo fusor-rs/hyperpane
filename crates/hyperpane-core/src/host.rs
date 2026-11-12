@@ -2,6 +2,7 @@ use crate::{
     Error,
     config::{RunConfig, Source},
     loopback,
+    origin::{AppOrigins, url_origin},
     publication::{Origin, Publication},
 };
 
@@ -59,8 +60,13 @@ impl Host {
         })
     }
 
-    pub fn origin(&self) -> &str {
+    fn origin(&self) -> &str {
         self.served.origin()
+    }
+
+    /// The served origin and the remote origins the app declares.
+    pub fn origins(&self) -> AppOrigins {
+        AppOrigins::new(self.origin().to_owned(), self.config.remote_origins.clone())
     }
 
     pub fn start_url(&self) -> String {
@@ -84,48 +90,6 @@ impl Host {
         match self.served {
             Served::Scheme(publication) => Some(publication),
             Served::Loopback { .. } | Served::Url(_) => None,
-        }
-    }
-}
-
-/// Web links to other origins open in the system browser; everything else,
-/// including `about:` and `blob:` frames, stays in the web view.
-pub fn leaves_app(url: &str, origin: &str) -> bool {
-    let same_origin = url
-        .strip_prefix(origin)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']));
-    let web = url.starts_with("http://") || url.starts_with("https://");
-    web && !same_origin
-}
-
-pub(crate) fn url_origin(url: &str) -> &str {
-    let authority = url.find("://").map_or(0, |index| index + "://".len());
-    url[authority..]
-        .find(['/', '?', '#'])
-        .map_or(url, |end| &url[..authority + end])
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{SCHEME_ORIGIN, leaves_app, url_origin};
-
-    #[test]
-    fn only_web_links_to_other_origins_leave_the_app() {
-        let loopback = "http://127.0.0.1:5000";
-        let development = url_origin("http://127.0.0.1:4173/docs/?page=1");
-        assert_eq!(development, "http://127.0.0.1:4173");
-        for (url, origin, leaves) in [
-            ("hyperpane://localhost/details?tab=1", SCHEME_ORIGIN, false),
-            ("about:blank", SCHEME_ORIGIN, false),
-            ("blob:hyperpane://localhost/1d2e", SCHEME_ORIGIN, false),
-            ("https://fusor.build/docs/", SCHEME_ORIGIN, true),
-            ("http://127.0.0.1:5000", loopback, false),
-            ("http://127.0.0.1:5000/#top", loopback, false),
-            ("http://127.0.0.1:50001/", loopback, true),
-            ("http://127.0.0.1:4173/docs/routing", development, false),
-            ("http://127.0.0.1:4174/", development, true),
-        ] {
-            assert_eq!(leaves_app(url, origin), leaves, "{url} from {origin}");
         }
     }
 }

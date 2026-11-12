@@ -1,4 +1,4 @@
-use hyperpane_core::{Capability, Error, ErrorKind, NotificationCategory};
+use hyperpane_core::{Capability, Error, ErrorKind, NotificationCategory, RemoteOrigin};
 use serde::Deserialize;
 use std::{collections::BTreeMap, path::PathBuf};
 
@@ -8,6 +8,8 @@ use std::{collections::BTreeMap, path::PathBuf};
 pub struct IosDeclaration {
     pub capabilities: Vec<Capability>,
     pub(crate) url_schemes: Vec<String>,
+    /// Origins whose pages the web view shows as the app's own.
+    pub(crate) remote_origins: Vec<RemoteOrigin>,
     pub(crate) usage: BTreeMap<Usage, String>,
     /// A 1024 by 1024 pixel PNG; relative to the application's directory in
     /// `Cargo.toml`, and resolved against it when read.
@@ -27,8 +29,8 @@ impl IosDeclaration {
     }
 
     /// Checks that `push` configures a declared push capability, and that
-    /// each capability that asks the person for access has the usage
-    /// description iOS shows them.
+    /// each capability that asks the person for access, and each remote
+    /// origin on the local network, has the usage description iOS shows them.
     pub fn validate(&self) -> Result<(), Error> {
         if self.push.is_some() && !self.capabilities.contains(&Capability::Push) {
             return Err(Error::new(
@@ -41,19 +43,26 @@ impl IosDeclaration {
                 ),
             ));
         }
-        let missing = self.capabilities.iter().find_map(|&capability| {
+        let capabilities = self.capabilities.iter().filter_map(|&capability| {
             let usage = required_usage(capability)?;
-            (!self.usage.contains_key(&usage)).then_some((capability, usage))
+            Some((format!("the {} capability", capability.name()), usage))
         });
-        let Some((capability, usage)) = missing else {
+        let local_origins = self
+            .remote_origins
+            .iter()
+            .filter(|origin| origin.is_local());
+        let origins = local_origins
+            .map(|origin| (format!("the remote origin {origin}"), Usage::LocalNetwork));
+        let missing = capabilities
+            .chain(origins)
+            .find(|(_, usage)| !self.usage.contains_key(usage));
+        let Some((needer, usage)) = missing else {
             return Ok(());
         };
         Err(Error::new(
             ErrorKind::Configuration,
             format!(
-                "the {} capability needs the usage description {}, which the app does not \
-                    declare",
-                capability.name(),
+                "{needer} needs the usage description {}, which the app does not declare",
                 usage.info_key()
             ),
             format!(
@@ -128,6 +137,7 @@ pub(crate) enum Usage {
     Location,
     FaceId,
     PhotoLibraryAdd,
+    LocalNetwork,
 }
 
 impl Usage {
@@ -139,6 +149,7 @@ impl Usage {
             Self::Location => "location",
             Self::FaceId => "face-id",
             Self::PhotoLibraryAdd => "photo-library-add",
+            Self::LocalNetwork => "local-network",
         }
     }
 
@@ -150,6 +161,7 @@ impl Usage {
             Self::Location => "NSLocationWhenInUseUsageDescription",
             Self::FaceId => "NSFaceIDUsageDescription",
             Self::PhotoLibraryAdd => "NSPhotoLibraryAddUsageDescription",
+            Self::LocalNetwork => "NSLocalNetworkUsageDescription",
         }
     }
 }
@@ -192,8 +204,19 @@ mod tests {
                 which the app does not declare",
             "add face-id = \"<why the app asks>\" to [package.metadata.hyperpane.ios.usage]",
         );
+        let no_local_network = Error::new(
+            ErrorKind::Configuration,
+            "the remote origin https://*.local needs the usage description \
+                NSLocalNetworkUsageDescription, which the app does not declare",
+            "add local-network = \"<why the app asks>\" to [package.metadata.hyperpane.ios.usage]",
+        );
         let located =
             json!({ "capabilities": ["location"], "usage": { "location": "Finds stores." } });
+        let stations = json!({ "remote-origins": ["https://hub.example.com", "https://*.local"] });
+        let reachable_stations = json!({
+            "remote-origins": ["https://*.local"],
+            "usage": { "local-network": "Finds your station." },
+        });
         for (ios, expected) in [
             (
                 json!({ "capabilities": ["push"], "push": { "background": true } }),
@@ -205,6 +228,12 @@ mod tests {
             ),
             (json!({ "capabilities": ["biometrics"] }), Err(no_face_id)),
             (located, Ok(())),
+            (
+                json!({ "remote-origins": ["https://hub.example.com"] }),
+                Ok(()),
+            ),
+            (stations, Err(no_local_network)),
+            (reachable_stations, Ok(())),
         ] {
             let declaration: IosDeclaration = serde_json::from_value(ios).unwrap();
             assert_eq!(declaration.validate(), expected);
