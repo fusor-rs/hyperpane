@@ -65,6 +65,7 @@ objc2-core-location = { version = "=0.3.2", default-features = false, features =
 ] }
 objc2-core-foundation = { version = "=0.3.2", default-features = false, features = [
   "std",
+  "CFCGTypes",
   "CFData",
   "CFDictionary",
   "CFNumber",
@@ -72,6 +73,7 @@ objc2-core-foundation = { version = "=0.3.2", default-features = false, features
 ] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = [
   "std",
+  "block2",
   "NSArray",
   "NSBundle",
   "NSData",
@@ -79,9 +81,11 @@ objc2-foundation = { version = "=0.3.2", default-features = false, features = [
   "NSEnumerator",
   "NSError",
   "NSFileManager",
+  "NSItemProvider",
   "NSJSONSerialization",
   "NSLocale",
   "NSObjCRuntime",
+  "NSProgress",
   "NSSet",
   "NSString",
   "NSTimeZone",
@@ -96,6 +100,10 @@ objc2-local-authentication = { version = "=0.3.2", default-features = false, fea
   "LAContext",
   "LAError",
 ] }
+objc2-photos-ui = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "PHPicker",
+] }
 objc2-security = { version = "=0.3.2", default-features = false, features = [
   "std",
   "SecBase",
@@ -104,12 +112,20 @@ objc2-security = { version = "=0.3.2", default-features = false, features = [
 objc2-ui-kit = { version = "=0.3.2", default-features = false, features = [
   "std",
   "block2",
+  "objc2-core-foundation",
+  "objc2-uniform-type-identifiers",
+  "UIActivity",
+  "UIActivityViewController",
   "UIApplication",
   "UIDevice",
+  "UIDocumentPickerViewController",
   "UIFeedbackGenerator",
   "UIImpactFeedbackGenerator",
   "UINotificationFeedbackGenerator",
   "UIPasteboard",
+  "UIPopoverPresentationController",
+  "UIPopoverSupport",
+  "UIPresentationController",
   "UIOpenURLContext",
   "UIResponder",
   "UIScene",
@@ -123,6 +139,10 @@ objc2-ui-kit = { version = "=0.3.2", default-features = false, features = [
   "UIWindow",
   "UIWindowScene",
   "objc2-user-notifications",
+] }
+objc2-uniform-type-identifiers = { version = "=0.3.2", default-features = false, features = [
+  "std",
+  "UTType",
 ] }
 objc2-user-notifications = { version = "=0.3.2", default-features = false, features = [
   "std",

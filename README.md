@@ -119,7 +119,7 @@ hyperpane upgrade
 | --- | --- |
 | [The host's contract](docs/consumption.md) | What the host reads from fusor's output, how it serves it, the loopback rule, the bridge and the JSON events |
 | [iOS](docs/ios.md) | Declaring the app, the host library and its link step, the app bundle, every `Info.plist` key, the simulator flow, how the app feels, and what your HTML must do |
-| [Capabilities](docs/capabilities.md) | Native features a page calls through the bridge: push notifications, a home-screen widget, the clipboard, haptics, the keychain, device and app info, Settings, location and biometrics |
+| [Capabilities](docs/capabilities.md) | Native features a page calls through the bridge: push notifications, a home-screen widget, the clipboard, haptics, the keychain, device and app info, Settings, location, biometrics, the share sheet, and photo and file pickers |
 | [Contributing](CONTRIBUTING.md) | Setup, checks, the fusor checkout the tests use, and releasing |
 
 ## Status and known limitations
@@ -142,6 +142,7 @@ hyperpane is v0.1 and experimental. Until 1.0, each minor release may change the
 | Opening Settings | iPhone Simulator, by hand |
 | Location | iPhone Simulator: a granted position in CI; the permission alert by hand |
 | Biometrics | iPhone Simulator: Face ID status in CI; authenticating by hand |
+| Share sheet, photo picker, document picker | iPhone Simulator: refused arguments in CI; showing them checked by hand, choosing in them not verified yet; iPad not verified |
 | Mac Catalyst, visionOS | Not supported |
 
 **Not supported yet:**

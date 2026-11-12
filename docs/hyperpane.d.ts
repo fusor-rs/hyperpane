@@ -82,6 +82,13 @@ export interface Authentication {
   message: string | null;
 }
 
+/** A file the person picked; `data` is its bytes in base64. */
+export interface PickedFile {
+  name: string | null;
+  type: string | null;
+  data: string;
+}
+
 /** What the widget shows: the arguments of `widget.update`. */
 export interface WidgetDocument {
   title: string;
@@ -117,6 +124,15 @@ export interface Hyperpane {
   call(name: 'location.current'): Promise<Position>;
   call(name: 'biometrics.status'): Promise<BiometricStatus>;
   call(name: 'biometrics.authenticate', args: { reason: string }): Promise<Authentication>;
+  call(
+    name: 'share.show',
+    args: { text?: string; url?: string },
+  ): Promise<{ completed: boolean; activity: string | null }>;
+  call(name: 'photos.pick', args?: { limit?: number }): Promise<{ files: PickedFile[] }>;
+  call(
+    name: 'files.pick',
+    args?: { types?: string[]; multiple?: boolean },
+  ): Promise<{ files: PickedFile[] }>;
   call(name: string, args?: object): Promise<unknown>;
   /** Returns a function that removes `handler`. */
   on(name: 'app.opened', handler: (data: Opened) => void): () => void;

@@ -232,9 +232,9 @@ mod tests {
                     "[package.metadata.hyperpane] in /orders/Cargo.toml declares the unknown \
                         capability \"{name}\""
                 ),
-                "list capabilities in [package.metadata.hyperpane.ios] from: push, clipboard, \
-                    haptics, keychain, device, settings, location, biometrics; declare the widget \
-                    with widget = { name = \"…\" }",
+                "list capabilities in [package.metadata.hyperpane.ios] from: push, \
+                    clipboard, haptics, keychain, device, settings, location, biometrics, share, \
+                    photos, files; declare the widget with widget = { name = \"…\" }",
             )
         };
         let camera = json!({ "ios": { "capabilities": ["camera"] } });

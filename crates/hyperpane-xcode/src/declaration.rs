@@ -166,7 +166,10 @@ fn required_usage(capability: Capability) -> Option<Usage> {
         | Capability::Haptics
         | Capability::Keychain
         | Capability::Device
-        | Capability::Settings => None,
+        | Capability::Settings
+        | Capability::Share
+        | Capability::Photos
+        | Capability::Files => None,
     }
 }
 

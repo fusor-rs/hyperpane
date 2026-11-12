@@ -27,10 +27,16 @@ pub enum Capability {
     Location,
     /// Face ID and Touch ID.
     Biometrics,
+    /// The share sheet.
+    Share,
+    /// Images the person picks from their photo library.
+    Photos,
+    /// Files the person picks with the document picker.
+    Files,
 }
 
 impl Capability {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 12] = [
         Self::Push,
         Self::Widget,
         Self::Clipboard,
@@ -40,6 +46,9 @@ impl Capability {
         Self::Settings,
         Self::Location,
         Self::Biometrics,
+        Self::Share,
+        Self::Photos,
+        Self::Files,
     ];
 
     /// The name that begins the names of its bridge calls, such as
@@ -56,6 +65,9 @@ impl Capability {
             Self::Settings => "settings",
             Self::Location => "location",
             Self::Biometrics => "biometrics",
+            Self::Share => "share",
+            Self::Photos => "photos",
+            Self::Files => "files",
         }
     }
 
@@ -70,7 +82,10 @@ impl Capability {
             | Self::Device
             | Self::Settings
             | Self::Location
-            | Self::Biometrics => format!(r#"capabilities = ["{}"]"#, self.name()),
+            | Self::Biometrics
+            | Self::Share
+            | Self::Photos
+            | Self::Files => format!(r#"capabilities = ["{}"]"#, self.name()),
         }
     }
 

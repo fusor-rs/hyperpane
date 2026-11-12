@@ -34,7 +34,10 @@ pub(crate) fn entitlements(bundle_id: &str, capabilities: &[Capability]) -> Stri
                 | Capability::Device
                 | Capability::Settings
                 | Capability::Location
-                | Capability::Biometrics => None,
+                | Capability::Biometrics
+                | Capability::Share
+                | Capability::Photos
+                | Capability::Files => None,
             }),
     );
     entitlements_plist(&entries)

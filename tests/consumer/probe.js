@@ -145,6 +145,10 @@
     settings: await settle(hyperpane.call('settings.open')),
     location: await settle(locate()),
     biometrics: await settle(hyperpane.call('biometrics.status')),
+    // Arguments each capability refuses before it presents anything, which would wait for a tap.
+    share: await settle(hyperpane.call('share.show', {})),
+    photos: await settle(hyperpane.call('photos.pick', { limit: -1 })),
+    files: await settle(hyperpane.call('files.pick', { types: ['hyperpane.unknown'] })),
   });
 
   window.addEventListener('load', async () => {

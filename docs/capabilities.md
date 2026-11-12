@@ -36,6 +36,9 @@ fails with an error of kind `capability` whose remedy says so.
 | [Settings](#settings) | `settings` | `settings.*` |
 | [Location](#location) | `location`, with the `location` usage description | `location.*` |
 | [Biometrics](#biometrics) | `biometrics`, with the `face-id` usage description | `biometrics.*` |
+| [Share](#share) | `share` | `share.*` |
+| [Photos](#photos) | `photos` | `photos.*` |
+| [Files](#files) | `files` | `files.*` |
 
 ## Push notifications
 
@@ -411,3 +414,63 @@ comes next, such as its own password.
 **In the simulator.** The iPhone 18 Pro Max simulator reports `faceID`. Face
 ID starts not enrolled; Simulator.app's Features > Face ID menu enrolls it
 and answers the prompt with a matching or non-matching face.
+
+## Share
+
+Declared as `share`. iOS's share sheet, which sends text or a link to other
+apps, or copies it.
+
+| Call | Arguments | Result |
+| --- | --- | --- |
+| `share.show` | `{ text, url }`, strings, at least one of them | `{ completed, activity }`, once the person closes the sheet |
+
+`completed` is whether the person shared, and `activity` the identifier of
+the activity they chose, such as `com.apple.UIKit.activity.CopyToPasteboard`,
+or `null`. On an iPad the host shows the sheet as a popover in the middle of
+the screen, which is not verified on an iPad yet.
+
+## Photos
+
+Declared as `photos`. Images the person picks from their photo library with
+iOS's photo picker, which runs outside the app: the app sees only the images
+picked, and needs no permission or usage description.
+
+| Call | Arguments | Result |
+| --- | --- | --- |
+| `photos.pick` | `{ limit }`: how many images the person may pick, `1` when left out, `0` for any number, at most 255 | `{ files }`, once the person is done; empty when they cancel |
+
+Each file is `{ name, type, data }`: the name iOS suggests for the image, or
+`null`; the MIME type, such as `image/jpeg`, or `null` when iOS
+does not know it; and the bytes in base64. Photos taken as HEIC arrive as
+JPEG, which every browser engine decodes. The page makes a `Blob` or a
+`data:` URL of it:
+
+```js
+const { files } = await hyperpane.call('photos.pick', { limit: 3 });
+const images = files.map(({ type, data }) => `data:${type};base64,${data}`);
+```
+
+**Why base64.** The bytes travel in the bridge's JSON, so they reach the page
+on either origin the host serves from ([consumption.md](consumption.md)),
+need no second path in the host's one asset responder, and stay valid after
+the page reloads. Base64 makes them a third larger, and a picked image is
+held in memory whole on both sides; large photos take a moment to arrive.
+
+## Files
+
+Declared as `files`. Files the person picks with iOS's document picker, from
+the device, iCloud Drive or other file providers.
+
+| Call | Arguments | Result |
+| --- | --- | --- |
+| `files.pick` | `{ types, multiple }`: Uniform Type Identifiers of the files to offer, `["public.item"]` (any file) when left out; `multiple`, `false` when left out | `{ files }`, once the person is done; empty when they cancel |
+
+Each file is `{ name, type, data }` as for [photos](#photos), with the file's
+name and its MIME type from its extension. Types are identifiers such as
+`public.image`, `public.plain-text` or `com.adobe.pdf`; an unknown one fails
+with an error of kind `capability`. The picker copies the files into the app,
+so the page gets their contents without access to the originals.
+
+**In the simulator.** The share sheet, the photo picker and the document
+picker show, and choosing in them takes taps; the simulator's photo library
+has sample photos.
