@@ -95,6 +95,11 @@ calls `location.assign("https://" + name + ".local/")`. From there:
 - when iOS terminated the page's process, the host reloads the remote page;
 - the next launch starts at the bundled page again.
 
+The web view of an app that is not a browser has no service workers outside
+App-Bound Domains, a fixed list of at most ten domains that a host name
+differing per household cannot use: `navigator.serviceWorker` is undefined, so
+a remote page must check for it before it registers one.
+
 WebKit checks the server's certificate against the device's trust store: a
 private certificate authority works once the person installs its root and
 turns on full trust for it (Settings > General > About > Certificate Trust
