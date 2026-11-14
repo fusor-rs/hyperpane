@@ -18,6 +18,8 @@ pub use config::{BUNDLE_CONFIG, DEFAULT_NAME, HOST_BINARY, RunConfig, Source};
 pub use error::{Error, ErrorKind};
 pub use event::{HostEvent, emit};
 pub use host::{Host, SCHEME};
-pub use notification::{NotificationAction, NotificationCategory, TextInput};
+pub use notification::{
+    BACKGROUND_MODES, NotificationAction, NotificationCategory, REMOTE_NOTIFICATION_MODE, TextInput,
+};
 pub use origin::{AppOrigins, RemoteOrigin};
 pub use publication::Publication;

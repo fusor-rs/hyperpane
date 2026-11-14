@@ -4,15 +4,12 @@ use crate::{
     plist::{PlistValue, escape_xml, fill, plist_entries, plist_value},
     sdk::Sdk,
 };
-use hyperpane_core::HOST_BINARY;
+use hyperpane_core::{BACKGROUND_MODES, HOST_BINARY, REMOTE_NOTIFICATION_MODE};
 
 pub(crate) const INFO_PLIST_FILE: &str = "Info.plist";
 pub(crate) const APP_VERSION: &str = "1.0";
 pub(crate) const BUILD_NUMBER: &str = "1";
 const INFO_PLIST: &str = include_str!("Info.plist");
-/// The background mode in which iOS wakes the app for notifications with
-/// `content-available`.
-const REMOTE_NOTIFICATION_MODE: &str = "remote-notification";
 
 pub(crate) fn info_plist(app: &App, platform: &Platform, sdk: &Sdk) -> String {
     let name = escape_xml(&app.name);
@@ -62,7 +59,7 @@ fn declared_keys(ios: &IosDeclaration) -> Vec<(&'static str, PlistValue)> {
     }
     if ios.push.as_ref().is_some_and(|push| push.background) {
         let mode = PlistValue::String(REMOTE_NOTIFICATION_MODE.into());
-        keys.push(("UIBackgroundModes", PlistValue::Array(vec![mode])));
+        keys.push((BACKGROUND_MODES, PlistValue::Array(vec![mode])));
     }
     let descriptions = ios
         .usage

@@ -1,5 +1,12 @@
 use serde::{Deserialize, Serialize};
 
+/// The `Info.plist` key that lists the app's background modes.
+pub const BACKGROUND_MODES: &str = "UIBackgroundModes";
+
+/// The background mode in which iOS wakes the app for notifications with
+/// `content-available`.
+pub const REMOTE_NOTIFICATION_MODE: &str = "remote-notification";
+
 /// A notification category the app declares in
 /// `[package.metadata.hyperpane.ios.push]`: the actions iOS offers on a
 /// notification whose `aps.category` is its `id`.

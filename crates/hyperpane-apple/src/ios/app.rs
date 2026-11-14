@@ -1,12 +1,12 @@
 use super::scene::SceneDelegate;
 use block2::DynBlock;
-use hyperpane_core::{Capability, Host};
+use hyperpane_core::{BACKGROUND_MODES, Capability, Host, REMOTE_NOTIFICATION_MODE};
 use hyperpane_ios_std::push;
 use objc2::{
     ClassType, MainThreadMarker, MainThreadOnly, define_class, rc::Retained,
     runtime::NSObjectProtocol,
 };
-use objc2_foundation::{NSData, NSDictionary, NSError, NSString};
+use objc2_foundation::{NSArray, NSBundle, NSData, NSDictionary, NSError, NSString};
 use objc2_ui_kit::{
     UIApplication, UIApplicationDelegate, UIBackgroundFetchResult, UIResponder,
     UISceneConfiguration, UISceneConnectionOptions, UISceneSession,
@@ -60,16 +60,6 @@ define_class!(
             push::registration_failed(error);
         }
 
-        #[unsafe(method(application:didReceiveRemoteNotification:fetchCompletionHandler:))]
-        fn did_receive_remote_notification(
-            &self,
-            _application: &UIApplication,
-            user_info: &NSDictionary,
-            handler: &DynBlock<dyn Fn(UIBackgroundFetchResult)>,
-        ) {
-            push::background(user_info, handler);
-        }
-
         #[unsafe(method_id(application:configurationForConnectingSceneSession:options:))]
         fn configuration(
             &self,
@@ -89,6 +79,30 @@ define_class!(
     }
 );
 
+// iOS logs a warning at launch when the delegate answers background
+// notifications but `Info.plist` lacks the remote-notification mode, so only
+// this subclass does.
+define_class!(
+    #[unsafe(super(AppDelegate, UIResponder))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "HyperpaneBackgroundAppDelegate"]
+    struct BackgroundAppDelegate;
+
+    unsafe impl NSObjectProtocol for BackgroundAppDelegate {}
+
+    unsafe impl UIApplicationDelegate for BackgroundAppDelegate {
+        #[unsafe(method(application:didReceiveRemoteNotification:fetchCompletionHandler:))]
+        fn did_receive_remote_notification(
+            &self,
+            _application: &UIApplication,
+            user_info: &NSDictionary,
+            handler: &DynBlock<dyn Fn(UIBackgroundFetchResult)>,
+        ) {
+            push::background(user_info, handler);
+        }
+    }
+);
+
 /// The app's entry point: the CLI links it into each app's executable from the
 /// host library. UIKit reads the arguments itself.
 #[unsafe(no_mangle)]
@@ -103,6 +117,28 @@ pub(crate) fn run(host: Host) -> ! {
     let main_thread =
         MainThreadMarker::new().expect("the host's main function runs on the main thread");
     PENDING.set(Some(host));
-    let delegate = NSString::from_class(AppDelegate::class());
+    let class = if wakes_for_notifications() {
+        BackgroundAppDelegate::class()
+    } else {
+        AppDelegate::class()
+    };
+    let delegate = NSString::from_class(class);
     UIApplication::main(None, Some(&delegate), main_thread)
+}
+
+/// Whether the app's `Info.plist` lists the remote-notification background mode.
+fn wakes_for_notifications() -> bool {
+    let key = NSString::from_str(BACKGROUND_MODES);
+    // An app without background modes has no such key, and iOS reads no modes
+    // from a value that is not an array.
+    let Some(modes) = NSBundle::mainBundle().objectForInfoDictionaryKey(&key) else {
+        return false;
+    };
+    let Ok(modes) = modes.downcast::<NSArray>() else {
+        return false;
+    };
+    modes.iter().any(|mode| {
+        mode.downcast_ref::<NSString>()
+            .is_some_and(|mode| mode.to_string() == REMOTE_NOTIFICATION_MODE)
+    })
 }
