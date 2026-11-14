@@ -7,8 +7,9 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::{
     ffi::OsString,
+    io::{BufRead, BufReader},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
 };
 
 /// Names the fusor CLI to build with; `just consumer` points it at the
@@ -19,6 +20,7 @@ const FUSOR_BIN: &str = "FUSOR_BIN";
 const DEFAULT_OUTPUT: &str = "dist";
 const PROJECT_REMEDY: &str =
     "run hyperpane in a fusor application, or pass --manifest-path or --dist";
+const DEV_REMEDY: &str = "fix the errors above; `hyperpane doctor` checks the fusor CLI";
 
 /// The fusor application to show: built now, or already built.
 #[derive(Args)]
@@ -92,6 +94,17 @@ impl Project {
         Ok((output, declaration))
     }
 
+    /// `fusor dev` serving the application, started now, and what the
+    /// application declares.
+    pub(crate) fn served(&self) -> Result<(DevServer, Declaration), Error> {
+        let manifest = self.manifest()?;
+        let (name, _, declaration) = application(&manifest)?;
+        let starting = report::step(&format!("Starting fusor dev for {name}"));
+        let server = DevServer::start(&manifest)?;
+        starting.done(&format!("Serving {name} at {}", server.url));
+        Ok((server, declaration))
+    }
+
     fn manifest(&self) -> Result<PathBuf, Error> {
         let mut locate = Command::new("cargo");
         locate.args(["locate-project", "--message-format", "plain"]);
@@ -101,6 +114,56 @@ impl Project {
         let manifest = tool::capture(&mut locate, ErrorKind::Configuration, PROJECT_REMEDY)?;
         Ok(PathBuf::from(manifest.trim()))
     }
+}
+
+/// A running `fusor dev`, which rebuilds the application on every change and
+/// refreshes the pages it serves.
+pub(crate) struct DevServer {
+    process: Child,
+    pub(crate) url: String,
+}
+
+impl DevServer {
+    /// Waits until the first build is served: `fusor dev` writes its address
+    /// to standard output then, when that is not a terminal.
+    fn start(manifest: &Path) -> Result<Self, Error> {
+        let mut process = fusor()
+            .args(["dev", "--manifest-path"])
+            .arg(manifest)
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|error| dev_error(&format!("cannot start fusor dev: {error}")))?;
+        let output = process
+            .stdout
+            .take()
+            .expect("fusor dev's standard output is piped");
+        let mut url = String::new();
+        BufReader::new(output)
+            .read_line(&mut url)
+            .map_err(|error| dev_error(&format!("cannot read fusor dev's address: {error}")))?;
+        if url.is_empty() {
+            let status = process
+                .wait()
+                .map_err(|error| dev_error(&format!("cannot wait for fusor dev: {error}")))?;
+            return Err(dev_error(&format!("fusor dev exited with {status}")));
+        }
+        Ok(Self {
+            process,
+            url: url.trim_end().to_owned(),
+        })
+    }
+
+    pub(crate) fn stop(mut self) -> Result<(), Error> {
+        self.process
+            .kill()
+            .and_then(|()| self.process.wait())
+            .map_err(|error| dev_error(&format!("cannot stop fusor dev: {error}")))?;
+        Ok(())
+    }
+}
+
+fn dev_error(message: &str) -> Error {
+    Error::new(ErrorKind::Toolchain, message, DEV_REMEDY)
 }
 
 /// The name of the package of `manifest`, where `fusor build` writes it, and

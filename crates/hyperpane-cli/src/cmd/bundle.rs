@@ -1,7 +1,7 @@
 use super::{AppOptions, HostOptions};
 use crate::{host, project::Project, report};
 use clap::Args;
-use hyperpane_core::{Error, HOST_BINARY};
+use hyperpane_core::{Error, HOST_BINARY, Source};
 use hyperpane_xcode::{AD_HOC, App, Platform, Signing, ipa};
 use std::path::{Path, PathBuf};
 
@@ -48,7 +48,8 @@ impl Bundle {
         let (dist, declaration) = self.project.built()?;
         let app = self.app.declared(declaration);
         let host_binary = self.host.host_binary.as_deref();
-        let bundle = ios(&dist, &app, host_binary, &platform, &self.out)?;
+        let source = Source::Publication(dist);
+        let bundle = ios(&source, &app, host_binary, &platform, &self.out)?;
         report::field("Bundle", &bundle.display().to_string());
         if self.ipa {
             let packaging = report::step(&format!("Packaging {}.ipa", app.name));
@@ -60,18 +61,17 @@ impl Bundle {
     }
 }
 
-/// Assembles `<name>.app` in `out` from `dist`, the directory `fusor build`
-/// wrote, replacing an app that hyperpane assembled there before, links the
-/// host for `platform` into it and, for a device, signs it. Returns the
-/// bundle's absolute path.
+/// Assembles `<name>.app` in `out` with the pages' `source`, replacing an app
+/// that hyperpane assembled there before, links the host for `platform` into
+/// it and, for a device, signs it. Returns the bundle's absolute path.
 pub(super) fn ios(
-    dist: &Path,
+    source: &Source,
     app: &App,
     host_binary: Option<&Path>,
     platform: &Platform,
     out: &Path,
 ) -> Result<PathBuf, Error> {
-    let bundle = hyperpane_xcode::Bundle::new(dist, app, platform, out)?;
+    let bundle = hyperpane_xcode::Bundle::new(source, app, platform, out)?;
     let target = platform.rust_target();
     let library = host::library(host_binary, target)?;
     let assembling = report::step(&format!("Assembling {}.app", app.name));

@@ -385,6 +385,25 @@ The test application in `tests/consumer`, running in the iPhone Simulator:
   <img src="ios-consumer.png" alt="The test application running in the iPhone Simulator" width="230">
 </p>
 
+### Development
+
+`run --ios --dev` runs `fusor dev` on the application in place of
+`fusor build` and waits for its first build. The bundle holds every
+declaration but no publication: the app loads the address `fusor dev` serves,
+`http://localhost:4173/` by default. That address is the app's origin, so its
+pages get `window.hyperpane` and may make the calls of the app's declared
+capabilities, as bundled pages do.
+
+`fusor dev` rebuilds on every change to the application and patches the page
+in place, or reloads it; its output appears among the app's events. The CLI
+stops it when the app exits, and Ctrl+C stops both. When `fusor dev` fails to
+start, for example because port 4173 is in use, the CLI stops with its error.
+
+Only the simulator reaches that address, through the Mac's loopback, and
+`bundle` has no `--dev`, so a development bundle is never built for a device.
+The web view loads `http://localhost` without an App Transport Security
+exception, so no bundle carries one.
+
 ## How the app feels
 
 The host sets, on both platforms:

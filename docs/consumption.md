@@ -86,8 +86,10 @@ for this origin.
 ### Development servers
 
 `hyperpane-host --url <address>` (`hyperpane run --url` in the CLI, macOS only)
-loads a running server such as `fusor dev` instead of a publication. The
-server serves the pages; the rest of this page still applies.
+loads a running server such as `fusor dev` instead of a publication. On iOS,
+`hyperpane run --ios --dev` starts `fusor dev` and builds an app that loads it
+in the simulator ([ios.md](ios.md#development)). The server's origin is the
+app's origin and serves the pages; the rest of this page still applies.
 
 ## Inside the page
 

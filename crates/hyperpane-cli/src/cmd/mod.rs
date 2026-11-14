@@ -16,7 +16,7 @@ const DEFAULT_BUNDLE_ID: &str = "build.fusor.hyperpane";
     name = "hyperpane",
     version,
     about = "Run fusor applications as macOS and iOS apps",
-    after_help = "Examples:\n  hyperpane run\n  hyperpane run --ios\n  hyperpane run --dist dist\n  hyperpane run --url http://127.0.0.1:4173/"
+    after_help = "Examples:\n  hyperpane run\n  hyperpane run --ios\n  hyperpane run --ios --dev\n  hyperpane run --dist dist\n  hyperpane run --url http://127.0.0.1:4173/"
 )]
 pub(crate) struct Cli {
     #[command(subcommand)]

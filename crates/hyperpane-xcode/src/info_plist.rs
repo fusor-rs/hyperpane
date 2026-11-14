@@ -75,6 +75,7 @@ pub(crate) mod tests {
     use crate::{
         App, IosDeclaration, Platform, Signing, bundle::run_config, plist::plist_entries, sdk::Sdk,
     };
+    use hyperpane_core::Source;
     use serde_json::json;
 
     pub(crate) fn orders_app(ios: IosDeclaration) -> App {
@@ -136,7 +137,10 @@ pub(crate) mod tests {
             ),
         ] {
             let app = orders_app(ios);
-            let config = serde_json::to_value(run_config(&app).unwrap()).unwrap();
+            let config = serde_json::to_value(
+                run_config(&Source::Publication("dist".into()), &app).unwrap(),
+            )
+            .unwrap();
             let bundle = (
                 plist_entries(&declared_keys(&app.ios), 1),
                 config["capabilities"].clone(),
@@ -144,6 +148,26 @@ pub(crate) mod tests {
                 config["remote_origins"].clone(),
             );
             assert_eq!(bundle, (keys.to_owned(), capabilities, categories, origins));
+        }
+    }
+
+    #[test]
+    fn bundle_loads_the_copied_publication_or_the_dev_server() {
+        let device = json!({ "capabilities": ["device"] });
+        let app = orders_app(serde_json::from_value(device).unwrap());
+        for (source, expected) in [
+            (
+                Source::Publication("/orders/dist".into()),
+                json!({ "publication": "publication" }),
+            ),
+            (
+                Source::Url("http://localhost:4173/".into()),
+                json!({ "url": "http://localhost:4173/" }),
+            ),
+        ] {
+            let config = serde_json::to_value(run_config(&source, &app).unwrap()).unwrap();
+            let bundled = (config["source"].clone(), config["capabilities"].clone());
+            assert_eq!(bundled, (expected, json!(["device"])));
         }
     }
 

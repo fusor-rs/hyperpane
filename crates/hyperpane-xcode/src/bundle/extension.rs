@@ -91,6 +91,7 @@ impl Bundle<'_> {
 #[cfg(test)]
 mod tests {
     use crate::{App, Bundle, Platform, entitlements::entitlements, info_plist::tests::orders_app};
+    use hyperpane_core::Source;
     use serde_json::json;
     use std::{
         fs,
@@ -154,7 +155,8 @@ mod tests {
             r#"{"version":1,"generation":"g-1","base_path":"/"}"#,
         )
         .unwrap();
-        let bundle = Bundle::new(dist.path(), app, &Platform::Simulator, out).unwrap();
+        let source = Source::Publication(dist.path().to_path_buf());
+        let bundle = Bundle::new(&source, app, &Platform::Simulator, out).unwrap();
         fs::create_dir_all(bundle.path()).unwrap();
         bundle.build_widget().unwrap();
         bundle.build_notification_service().unwrap();

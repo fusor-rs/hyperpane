@@ -5,12 +5,11 @@ use crate::{
     report,
 };
 use clap::Args;
-use hyperpane_core::{Error, ErrorKind};
+use hyperpane_core::{Error, ErrorKind, Source};
 use hyperpane_xcode::{App, Platform, Simulator};
 use std::{
     ffi::OsString,
     io::{BufRead, BufReader},
-    path::Path,
     process::{Child, Command, Stdio},
     sync::mpsc::{self, RecvTimeoutError},
     thread,
@@ -29,6 +28,9 @@ pub(crate) struct Run {
     /// Build, install and launch the app in the iOS Simulator
     #[arg(long)]
     ios: bool,
+    /// Load the app's pages from `fusor dev`, which shows edits live
+    #[arg(long, requires = "ios", conflicts_with = "dist")]
+    dev: bool,
     /// The simulator to use, by name or UDID
     #[arg(long, requires = "ios")]
     simulator: Option<String>,
@@ -52,10 +54,17 @@ impl Run {
             let app = self.app.declared(Declaration::default());
             return self.in_window(&["--url".into(), url.into()], &app);
         }
+        if self.dev {
+            let (server, declaration) = self.project.served()?;
+            let app = self.app.declared(declaration);
+            let shown = self.in_simulator(&Source::Url(server.url.clone()), &app);
+            let stopped = server.stop();
+            return shown.and(stopped);
+        }
         let (dist, declaration) = self.project.built()?;
         let app = self.app.declared(declaration);
         if self.ios {
-            return self.in_simulator(&dist, &app);
+            return self.in_simulator(&Source::Publication(dist), &app);
         }
         self.in_window(&[dist.into()], &app)
     }
@@ -80,11 +89,12 @@ impl Run {
         relay(child, self.timeout(), || Ok(()))
     }
 
-    /// Bundles the output, installs it in the iOS Simulator and launches it.
-    fn in_simulator(&self, dist: &Path, app: &App) -> Result<(), Error> {
+    /// Bundles the pages' `source`, installs the app in the iOS Simulator and
+    /// launches it.
+    fn in_simulator(&self, source: &Source, app: &App) -> Result<(), Error> {
         let out = std::env::temp_dir().join("hyperpane");
         let host_binary = self.host.host_binary.as_deref();
-        let bundle = bundle::ios(dist, app, host_binary, &Platform::Simulator, &out)?;
+        let bundle = bundle::ios(source, app, host_binary, &Platform::Simulator, &out)?;
         let simulator = Simulator::select(self.simulator.as_deref())?;
         let booting = report::step(&format!("Booting {simulator}"));
         simulator.boot()?;

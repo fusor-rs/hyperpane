@@ -49,7 +49,7 @@ pub struct App {
 pub struct Bundle<'a> {
     app: &'a App,
     platform: &'a Platform,
-    dist: &'a Path,
+    source: &'a Source,
     path: PathBuf,
     info: String,
     config: RunConfig,
@@ -59,19 +59,22 @@ pub struct Bundle<'a> {
 }
 
 impl<'a> Bundle<'a> {
-    /// Checks the publication in `dist`, the directory `fusor build` wrote,
-    /// the app and the output directory `out`, and reads the scripts and the
-    /// SDK.
+    /// Checks the pages' `source`: a directory `fusor build` wrote, which the
+    /// bundle copies, or the address of `fusor dev`, which a development
+    /// bundle loads. Also checks the app and the output directory `out`, and
+    /// reads the scripts and the SDK.
     pub fn new(
-        dist: &'a Path,
+        source: &'a Source,
         app: &'a App,
         platform: &'a Platform,
         out: &Path,
     ) -> Result<Self, Error> {
-        Publication::open(dist)?;
+        if let Source::Publication(dist) = source {
+            Publication::open(dist)?;
+        }
         validate(app)?;
-        let out = validate_out(dist, out)?;
-        let config = run_config(app)?;
+        let out = validate_out(source, out)?;
+        let config = run_config(source, app)?;
         let info = info_plist(app, platform, &Sdk::installed(platform)?);
         let scratch = scratch()?;
         let entitlements = write_scratch(
@@ -82,7 +85,7 @@ impl<'a> Bundle<'a> {
         Ok(Self {
             app,
             platform,
-            dist,
+            source,
             path: out.join(format!("{}.app", app.name)),
             info,
             config,
@@ -101,7 +104,7 @@ impl<'a> Bundle<'a> {
     pub fn assemble(&self) -> Result<(), Error> {
         let bundle = &self.path;
         remove_previous(bundle, || Ok(bundle.join(BUNDLE_CONFIG).is_file()))?;
-        write_bundle(bundle, &self.info, &self.config, self.dist)
+        write_bundle(bundle, &self.info, &self.config, self.source)
             .map_err(|error| cannot_write(bundle, &error, OUT_REMEDY))?;
         self.compile_assets()?;
         self.build_widget()?;
@@ -128,9 +131,13 @@ impl<'a> Bundle<'a> {
 }
 
 /// What the bundle's `hyperpane.json` holds.
-pub(crate) fn run_config(app: &App) -> Result<RunConfig, Error> {
+pub(crate) fn run_config(source: &Source, app: &App) -> Result<RunConfig, Error> {
+    let bundled = match source {
+        Source::Publication(_) => Source::Publication(BUNDLE_PUBLICATION.into()),
+        Source::Url(url) => Source::Url(url.clone()),
+    };
     let mut config = RunConfig::new(
-        Source::Publication(BUNDLE_PUBLICATION.into()),
+        bundled,
         app.name.clone(),
         &app.scripts,
         app.ios.declared_capabilities(),
@@ -140,7 +147,7 @@ pub(crate) fn run_config(app: &App) -> Result<RunConfig, Error> {
     Ok(config)
 }
 
-fn write_bundle(bundle: &Path, info: &str, config: &RunConfig, dist: &Path) -> io::Result<()> {
+fn write_bundle(bundle: &Path, info: &str, config: &RunConfig, source: &Source) -> io::Result<()> {
     fs::create_dir_all(bundle)?;
     fs::write(bundle.join(INFO_PLIST_FILE), info)?;
     fs::write(bundle.join("PkgInfo"), PACKAGE_TYPE)?;
@@ -149,7 +156,10 @@ fn write_bundle(bundle: &Path, info: &str, config: &RunConfig, dist: &Path) -> i
         bundle.join(BUNDLE_CONFIG),
         serde_json::to_vec_pretty(config)?,
     )?;
-    copy_directory(dist, &bundle.join(BUNDLE_PUBLICATION))
+    match source {
+        Source::Publication(dist) => copy_directory(dist, &bundle.join(BUNDLE_PUBLICATION)),
+        Source::Url(_) => Ok(()),
+    }
 }
 
 /// The name becomes the bundle's directory name. Apple allows letters,
@@ -177,9 +187,9 @@ fn validate(app: &App) -> Result<(), Error> {
     ))
 }
 
-/// The bundle copies `dist`, so a bundle written inside it would copy itself
-/// without end. Returns `out` as an absolute path.
-fn validate_out(dist: &Path, out: &Path) -> Result<PathBuf, Error> {
+/// The bundle copies a publication, so a bundle written inside it would copy
+/// itself without end. Returns `out` as an absolute path.
+fn validate_out(source: &Source, out: &Path) -> Result<PathBuf, Error> {
     let resolve = |path: &Path| {
         fs::create_dir_all(path)
             .and_then(|()| path.canonicalize())
@@ -192,6 +202,9 @@ fn validate_out(dist: &Path, out: &Path) -> Result<PathBuf, Error> {
             })
     };
     let resolved = resolve(out)?;
+    let Source::Publication(dist) = source else {
+        return Ok(resolved);
+    };
     if !resolved.starts_with(resolve(dist)?) {
         return Ok(resolved);
     }

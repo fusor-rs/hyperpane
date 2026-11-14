@@ -86,6 +86,7 @@ hyperpane run                         # build with fusor, show it in a macOS win
 hyperpane run --ios --name "My App" --bundle-id com.example.myapp
 hyperpane run --dist dist             # skip the build and show what fusor already wrote
 hyperpane run --url http://127.0.0.1:4173/   # a running `fusor dev`
+hyperpane run --ios --dev             # in the simulator from `fusor dev`, with edits shown live
 hyperpane bundle --ios --out build    # assemble the app without launching it
 hyperpane bundle --ios --device --ipa --out build   # a signed device app and its IPA
 hyperpane doctor
