@@ -89,7 +89,11 @@ for this origin.
 loads a running server such as `fusor dev` instead of a publication. On iOS,
 `hyperpane run --ios --dev` starts `fusor dev` and builds an app that loads it
 in the simulator ([ios.md](ios.md#development)). The server's origin is the
-app's origin and serves the pages; the rest of this page still applies.
+app's origin and serves the pages; the rest of this page still applies. When
+nothing accepts a connection at the server's host and port as the host starts,
+it prints an `error` event and loads, in place of the server, a page that
+names the address and opens it once it answers; that page reports `ready`
+with the URL `about:blank`.
 
 ## Inside the page
 

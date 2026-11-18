@@ -142,15 +142,18 @@ impl DevServer {
             .read_line(&mut url)
             .map_err(|error| dev_error(&format!("cannot read fusor dev's address: {error}")))?;
         if url.is_empty() {
-            let status = process
-                .wait()
-                .map_err(|error| dev_error(&format!("cannot wait for fusor dev: {error}")))?;
-            return Err(dev_error(&format!("fusor dev exited with {status}")));
+            return Err(exited(&mut process));
         }
         Ok(Self {
             process,
             url: url.trim_end().to_owned(),
         })
+    }
+
+    /// Waits until `fusor dev` ends on its own: Ctrl+C ends this process
+    /// with it.
+    pub(crate) fn wait_for_exit(mut self) -> Error {
+        exited(&mut self.process)
     }
 
     pub(crate) fn stop(mut self) -> Result<(), Error> {
@@ -159,6 +162,13 @@ impl DevServer {
             .and_then(|()| self.process.wait())
             .map_err(|error| dev_error(&format!("cannot stop fusor dev: {error}")))?;
         Ok(())
+    }
+}
+
+fn exited(process: &mut Child) -> Error {
+    match process.wait() {
+        Ok(status) => dev_error(&format!("fusor dev exited with {status}")),
+        Err(error) => dev_error(&format!("cannot wait for fusor dev: {error}")),
     }
 }
 

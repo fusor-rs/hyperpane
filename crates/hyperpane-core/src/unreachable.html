@@ -1,0 +1,66 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        background: Canvas;
+        color: CanvasText;
+      }
+      main {
+        max-width: 22rem;
+        padding: 2rem;
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.25rem;
+        font-weight: 600;
+      }
+      p {
+        margin: 0 0 1.75rem;
+        line-height: 1.4;
+        color: GrayText;
+        overflow-wrap: anywhere;
+      }
+      button {
+        padding: 0.75rem 2.5rem;
+        border: 0;
+        border-radius: 999px;
+        font: inherit;
+        font-weight: 600;
+        color: white;
+        background: #007aff;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Development server not reachable</h1>
+      <p>
+        Nothing answers at <span id="url"></span>. Start the server, and the app
+        opens as soon as it answers.
+      </p>
+      <button id="retry">Retry</button>
+    </main>
+    <script>
+      const url = __URL__;
+      const RETRY_INTERVAL_MS = 2000;
+      // A navigation that fails leaves this page in place, so retrying is navigating again.
+      const retry = () => location.replace(url);
+      document.getElementById("url").textContent = url;
+      document.getElementById("retry").addEventListener("click", retry);
+      setInterval(retry, RETRY_INTERVAL_MS);
+    </script>
+  </body>
+</html>

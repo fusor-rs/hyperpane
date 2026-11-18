@@ -395,9 +395,17 @@ pages get `window.hyperpane` and may make the calls of the app's declared
 capabilities, as bundled pages do.
 
 `fusor dev` rebuilds on every change to the application and patches the page
-in place, or reloads it; its output appears among the app's events. The CLI
-stops it when the app exits, and Ctrl+C stops both. When `fusor dev` fails to
-start, for example because port 4173 is in use, the CLI stops with its error.
+in place, or reloads it; its output appears among the app's events. It keeps
+serving when the app exits, crashes or is force-closed, so opening the app
+again from the Home Screen loads the current build; the events of an app
+opened that way do not reach the CLI. Only Ctrl+C stops the CLI and
+`fusor dev`, and `--timeout` does not apply. When `fusor dev` fails to start,
+for example because port 4173 is in use, the CLI stops with its error.
+
+When a development bundle starts and nothing answers at the server's address,
+the app reports an `error` event and shows a page that says so, with Retry.
+That page opens the server's address every two seconds and as soon as it
+answers.
 
 Only the simulator reaches that address, through the Mac's loopback, and
 `bundle` has no `--dev`, so a development bundle is never built for a device.

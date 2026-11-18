@@ -1,5 +1,5 @@
 use hyperpane_core::{
-    Error, ErrorKind, Host, HostEvent, SCHEME,
+    Error, ErrorKind, FirstPage, Host, HostEvent, SCHEME,
     bridge::{self, Capabilities, Launch, Page},
     emit,
 };
@@ -56,8 +56,11 @@ fn builder(host: Host) -> WebViewBuilder<'static> {
     let origins = host.origins();
     let window_origins = origins.clone();
     let generation = host.generation().map(str::to_owned);
-    let mut builder = WebViewBuilder::new()
-        .with_url(host.start_url())
+    let builder = match host.first_page() {
+        FirstPage::Url(url) => WebViewBuilder::new().with_url(url),
+        FirstPage::Html(page) => WebViewBuilder::new().with_html(page),
+    };
+    let mut builder = builder
         .with_initialization_script(bridge::SCRIPT)
         .with_initialization_script(FEEL_SCRIPT)
         .with_initialization_script(LINKS_SCRIPT)

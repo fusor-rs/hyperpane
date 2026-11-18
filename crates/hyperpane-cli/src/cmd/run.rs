@@ -1,7 +1,7 @@
 use super::{AppOptions, HostOptions, bundle};
 use crate::{
     host,
-    project::{Declaration, Project},
+    project::{Declaration, DevServer, Project},
     report,
 };
 use clap::Args;
@@ -28,8 +28,9 @@ pub(crate) struct Run {
     /// Build, install and launch the app in the iOS Simulator
     #[arg(long)]
     ios: bool,
-    /// Load the app's pages from `fusor dev`, which shows edits live
-    #[arg(long, requires = "ios", conflicts_with = "dist")]
+    /// Load the app's pages from `fusor dev`, which shows edits live and
+    /// keeps serving until Ctrl+C
+    #[arg(long, requires = "ios", conflicts_with_all = ["dist", "timeout"])]
     dev: bool,
     /// The simulator to use, by name or UDID
     #[arg(long, requires = "ios")]
@@ -57,9 +58,7 @@ impl Run {
         if self.dev {
             let (server, declaration) = self.project.served()?;
             let app = self.app.declared(declaration);
-            let shown = self.in_simulator(&Source::Url(server.url.clone()), &app);
-            let stopped = server.stop();
-            return shown.and(stopped);
+            return self.in_simulator_served(server, &app);
         }
         let (dist, declaration) = self.project.built()?;
         let app = self.app.declared(declaration);
@@ -89,9 +88,39 @@ impl Run {
         relay(child, self.timeout(), || Ok(()))
     }
 
+    fn in_simulator(&self, source: &Source, app: &App) -> Result<(), Error> {
+        let (simulator, console) = self.launch(source, app)?;
+        relay(console, self.timeout(), || {
+            simulator.terminate(&app.bundle_id)
+        })
+    }
+
+    /// Shows `server` in the iOS Simulator until Ctrl+C. The server outlives
+    /// the app, so opening the app again from the Home Screen loads it again.
+    fn in_simulator_served(&self, server: DevServer, app: &App) -> Result<(), Error> {
+        let source = Source::Url(server.url.clone());
+        let console = match self.launch(&source, app) {
+            Ok((_, console)) => console,
+            Err(error) => {
+                server.stop()?;
+                return Err(error);
+            }
+        };
+        // Without a timeout, nothing stops the app.
+        if let Err(error) = relay(console, None, || Ok(())) {
+            report::failure(&error);
+        }
+        report::done(&format!("{} exited; fusor dev keeps serving", app.name));
+        report::field(
+            "Next",
+            "open the app from the Home Screen, or press Ctrl+C to stop",
+        );
+        Err(server.wait_for_exit())
+    }
+
     /// Bundles the pages' `source`, installs the app in the iOS Simulator and
     /// launches it.
-    fn in_simulator(&self, source: &Source, app: &App) -> Result<(), Error> {
+    fn launch(&self, source: &Source, app: &App) -> Result<(Simulator, Child), Error> {
         let out = std::env::temp_dir().join("hyperpane");
         let host_binary = self.host.host_binary.as_deref();
         let bundle = bundle::ios(source, app, host_binary, &Platform::Simulator, &out)?;
@@ -106,9 +135,7 @@ impl Run {
         report::done(&format!("Launched {} on {simulator}", app.name));
         report::field("App", &app.bundle_id);
         report::field("UDID", simulator.udid());
-        relay(console, self.timeout(), || {
-            simulator.terminate(&app.bundle_id)
-        })
+        Ok((simulator, console))
     }
 
     fn timeout(&self) -> Option<Duration> {
