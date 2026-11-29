@@ -79,6 +79,8 @@ pub struct NativeCall {
     pub id: CallId,
     pub capability: Capability,
     pub name: String,
+    /// The origin of the page that made the call.
+    pub origin: String,
     pub(super) args: Value,
 }
 

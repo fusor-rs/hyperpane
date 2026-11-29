@@ -11,6 +11,7 @@ mod host;
 mod loopback;
 mod notification;
 mod origin;
+mod proxy;
 mod publication;
 
 pub use capability::{Capability, WIDGET_DOCUMENT_KEY, app_group};
@@ -22,4 +23,5 @@ pub use notification::{
     BACKGROUND_MODES, NotificationAction, NotificationCategory, REMOTE_NOTIFICATION_MODE, TextInput,
 };
 pub use origin::{AppOrigins, RemoteOrigin};
+pub use proxy::{ProxyAnswer, ProxyEndpoint, RemoteProxy};
 pub use publication::Publication;

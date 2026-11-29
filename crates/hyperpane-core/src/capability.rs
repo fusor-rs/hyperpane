@@ -36,10 +36,16 @@ pub enum Capability {
     /// Signing in on a web page in a browser sheet that shares Safari's
     /// cookies and passkeys.
     WebAuth,
+    /// A proxy that the app's host library runs for the app's remote
+    /// origins, which the page configures.
+    Proxy,
+    /// A key in the Secure Enclave that signs for the calling page's origin,
+    /// behind Face ID or Touch ID.
+    SigningKey,
 }
 
 impl Capability {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 15] = [
         Self::Push,
         Self::Widget,
         Self::Clipboard,
@@ -53,6 +59,8 @@ impl Capability {
         Self::Photos,
         Self::Files,
         Self::WebAuth,
+        Self::Proxy,
+        Self::SigningKey,
     ];
 
     /// Its name in `ios.capabilities`, for those declared by name.
@@ -71,6 +79,8 @@ impl Capability {
             Self::Photos => "photos",
             Self::Files => "files",
             Self::WebAuth => "web-auth",
+            Self::Proxy => "proxy",
+            Self::SigningKey => "signing-key",
         }
     }
 
@@ -79,6 +89,7 @@ impl Capability {
     fn call_prefix(self) -> &'static str {
         match self {
             Self::WebAuth => "webAuth",
+            Self::SigningKey => "signingKey",
             _ => self.name(),
         }
     }
@@ -98,7 +109,9 @@ impl Capability {
             | Self::Share
             | Self::Photos
             | Self::Files
-            | Self::WebAuth => format!(r#"capabilities = ["{}"]"#, self.name()),
+            | Self::WebAuth
+            | Self::Proxy
+            | Self::SigningKey => format!(r#"capabilities = ["{}"]"#, self.name()),
         }
     }
 

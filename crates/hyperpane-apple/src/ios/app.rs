@@ -1,6 +1,6 @@
 use super::scene::SceneDelegate;
 use block2::DynBlock;
-use hyperpane_core::{BACKGROUND_MODES, Capability, Host, REMOTE_NOTIFICATION_MODE};
+use hyperpane_core::{BACKGROUND_MODES, Capability, Host, REMOTE_NOTIFICATION_MODE, RemoteProxy};
 use hyperpane_ios_std::push;
 use objc2::{
     ClassType, MainThreadMarker, MainThreadOnly, define_class, rc::Retained,
@@ -11,17 +11,13 @@ use objc2_ui_kit::{
     UIApplication, UIApplicationDelegate, UIBackgroundFetchResult, UIResponder,
     UISceneConfiguration, UISceneConnectionOptions, UISceneSession,
 };
-use std::{
-    cell::RefCell,
-    ffi::{c_char, c_int},
-};
-
-/// What `main` returns when the host cannot start, as `ExitCode::FAILURE` does.
-const EXIT_FAILURE: c_int = 1;
+use std::{cell::RefCell, rc::Rc};
 
 thread_local! {
     /// The host `run` was given, until the scene delegate shows it.
     pub(super) static PENDING: RefCell<Option<Host>> = const { RefCell::new(None) };
+    /// The host library's proxy for the remote origins, if it runs one.
+    pub(super) static PROXY: RefCell<Option<Rc<dyn RemoteProxy>>> = const { RefCell::new(None) };
 }
 
 define_class!(
@@ -104,19 +100,32 @@ define_class!(
 );
 
 /// The app's entry point: the CLI links it into each app's executable from the
-/// host library. UIKit reads the arguments itself.
-#[unsafe(no_mangle)]
-extern "C" fn main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
-    crate::start();
-    EXIT_FAILURE
+/// host library. UIKit reads the arguments itself. A host library of the
+/// app's own turns the `main` feature off and exports its own.
+#[cfg(feature = "main")]
+mod entry {
+    use std::ffi::{c_char, c_int};
+    use std::process::ExitCode;
+
+    /// What `main` returns when the host cannot start, as `ExitCode::FAILURE` does.
+    const EXIT_FAILURE: c_int = 1;
+
+    #[unsafe(no_mangle)]
+    extern "C" fn main(_argc: c_int, _argv: *mut *mut c_char) -> c_int {
+        // `start` returns only when the host cannot start, always with
+        // `ExitCode::FAILURE`, which has no integer form to pass on.
+        let _: ExitCode = crate::start();
+        EXIT_FAILURE
+    }
 }
 
 /// Runs UIKit with the host's delegates. The host is opened before, so its
 /// loopback listener, if any, already runs on its own thread.
-pub(crate) fn run(host: Host) -> ! {
+pub(crate) fn run(host: Host, proxy: Option<Box<dyn RemoteProxy>>) -> ! {
     let main_thread =
         MainThreadMarker::new().expect("the host's main function runs on the main thread");
     PENDING.set(Some(host));
+    PROXY.set(proxy.map(Rc::from));
     let class = if wakes_for_notifications() {
         BackgroundAppDelegate::class()
     } else {

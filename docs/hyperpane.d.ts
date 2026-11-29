@@ -137,6 +137,10 @@ export interface Hyperpane {
     name: 'webAuth.start',
     args: { url: string; callbackScheme: string },
   ): Promise<{ url: string }>;
+  call(name: 'signingKey.publicKey'): Promise<{ publicKey: string }>;
+  call(name: 'signingKey.sign', args: { data: string; reason: string }): Promise<{ signature: string }>;
+  call(name: 'signingKey.delete'): Promise<null>;
+  /** `proxy.*` calls are the app's host library's own. */
   call(name: string, args?: object): Promise<unknown>;
   /** Returns a function that removes `handler`. */
   on(name: 'app.opened', handler: (data: Opened) => void): () => void;

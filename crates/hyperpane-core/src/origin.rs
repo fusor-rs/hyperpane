@@ -28,6 +28,19 @@ impl RemoteOrigin {
         }
     }
 
+    /// The domain a proxy for it matches: its host, or for a wildcard the
+    /// domain under it.
+    pub fn domain(&self) -> &str {
+        let authority = &self.0[HTTPS.len()..];
+        let host = authority
+            .split_once(':')
+            .map_or(authority, |(host, _)| host);
+        // A host without a wildcard is its own domain.
+        host.strip_prefix(WILDCARD)
+            .and_then(|domain| domain.strip_prefix('.'))
+            .unwrap_or(host)
+    }
+
     /// Whether its host is a multicast DNS name, which iOS reaches on the
     /// local network.
     pub fn is_local(&self) -> bool {

@@ -1,11 +1,12 @@
-use super::app::PENDING;
+use super::app::{PENDING, PROXY};
 use crate::webview;
 use hyperpane_core::{
     Error, ErrorKind, HostEvent,
     bridge::{self, Launch},
     emit,
 };
-use hyperpane_ios_std::{IosCapabilities, push};
+use hyperpane_core::{ProxyEndpoint, RemoteOrigin};
+use hyperpane_ios_std::{IosCapabilities, proxy, push};
 use objc2::{
     MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained,
     runtime::NSObjectProtocol,
@@ -47,6 +48,11 @@ define_class!(
             }
         }
 
+        #[unsafe(method(sceneWillEnterForeground:))]
+        fn will_enter_foreground(&self, _scene: &UIScene) {
+            resume_proxy();
+        }
+
         #[unsafe(method(scene:openURLContexts:))]
         fn open_url_contexts(&self, _scene: &UIScene, contexts: &NSSet<UIOpenURLContext>) {
             for url in urls(contexts) {
@@ -81,10 +87,54 @@ fn show(
             "restart the app",
         )
     })?;
-    let capabilities = Rc::new(IosCapabilities::new(host.config.capabilities.clone()));
+    let proxy = PROXY.with_borrow(Clone::clone);
+    if let Some(proxy) = &proxy {
+        point_at(&host.config.remote_origins, &proxy.endpoint());
+    }
+    let capabilities = Rc::new(IosCapabilities::new(
+        host.config.capabilities.clone(),
+        proxy,
+    ));
     webview::show(host, &ViewHandle(view), launch, capabilities)?;
     WINDOW.set(Some(window));
     Ok(())
+}
+
+thread_local! {
+    /// The remote origins' domains and where the proxy listened, as the web
+    /// view was last pointed.
+    static POINTED: RefCell<Option<(Vec<String>, ProxyEndpoint)>> = const { RefCell::new(None) };
+}
+
+/// Sends the web view's connections to the app's remote origins through
+/// the proxy at `endpoint`.
+fn point_at(origins: &[RemoteOrigin], endpoint: &ProxyEndpoint) {
+    let domains: Vec<String> = origins
+        .iter()
+        .map(|origin| origin.domain().to_owned())
+        .collect();
+    let borrowed: Vec<&str> = domains.iter().map(String::as_str).collect();
+    proxy::apply(endpoint, &borrowed);
+    POINTED.set(Some((domains, endpoint.clone())));
+}
+
+/// Has the proxy listen again after the app was suspended, and points the
+/// web view at it again if it moved.
+fn resume_proxy() {
+    let Some(proxy) = PROXY.with_borrow(Clone::clone) else {
+        return;
+    };
+    let endpoint = proxy.resumed();
+    POINTED.with_borrow_mut(|pointed| {
+        let Some((domains, last)) = pointed else {
+            return;
+        };
+        if *last != endpoint {
+            let borrowed: Vec<&str> = domains.iter().map(String::as_str).collect();
+            proxy::apply(&endpoint, &borrowed);
+            *last = endpoint;
+        }
+    });
 }
 
 /// The URL or the notification that launched the app, which `app.launch`

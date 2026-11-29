@@ -279,6 +279,20 @@ mod tests {
     use serde_json::json;
     use std::path::Path;
 
+    fn unknown_capability(name: &str) -> Error {
+        Error::new(
+            ErrorKind::Configuration,
+            format!(
+                "[package.metadata.hyperpane] in /orders/Cargo.toml declares the unknown \
+                    capability \"{name}\""
+            ),
+            "list capabilities in [package.metadata.hyperpane.ios] from: push, clipboard, \
+                haptics, keychain, device, settings, location, biometrics, share, photos, \
+                files, web-auth, proxy, signing-key; declare the widget with \
+                widget = { name = \"…\" }",
+        )
+    }
+
     #[test]
     fn hyperpane_metadata_maps_to_a_declaration() {
         let orders = json!({
@@ -299,18 +313,6 @@ mod tests {
             "correct it as docs/ios.md describes under \"Declaring the app\"",
         );
         let contacts = json!({ "ios": { "usage": { "contacts": "Finds your friends." } } });
-        let unknown_capability = |name: &str| {
-            Error::new(
-                ErrorKind::Configuration,
-                format!(
-                    "[package.metadata.hyperpane] in /orders/Cargo.toml declares the unknown \
-                        capability \"{name}\""
-                ),
-                "list capabilities in [package.metadata.hyperpane.ios] from: push, \
-                    clipboard, haptics, keychain, device, settings, location, biometrics, share, \
-                    photos, files, web-auth; declare the widget with widget = { name = \"…\" }",
-            )
-        };
         let camera = json!({ "ios": { "capabilities": ["camera"] } });
         let listed_widget = json!({ "ios": { "capabilities": ["widget"] } });
         let push = json!({

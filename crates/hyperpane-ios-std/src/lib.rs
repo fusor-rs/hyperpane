@@ -24,29 +24,35 @@ mod haptics;
 mod keychain;
 mod location;
 mod photos;
+pub mod proxy;
 pub mod push;
 mod settings;
 mod share;
+mod signing_key;
 mod web_auth;
 mod widget;
 
 use dispatch2::DispatchQueue;
 use hyperpane_core::{
-    Capability, Error, ErrorKind,
+    Capability, Error, ErrorKind, RemoteProxy,
     bridge::{self, CallId, Capabilities, NativeCall},
 };
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_ui_kit::{UIApplication, UIViewController, UIWindow, UIWindowScene};
 use serde_json::Value;
+use std::rc::Rc;
 
 /// Runs the calls of the capabilities the app declares.
 pub struct IosCapabilities {
     declared: Vec<Capability>,
+    proxy: Option<Rc<dyn RemoteProxy>>,
 }
 
 impl IosCapabilities {
-    pub fn new(declared: Vec<Capability>) -> Self {
-        Self { declared }
+    /// The calls of `declared`, with `proxy.*` answered by the host
+    /// library's `proxy`, if it runs one.
+    pub fn new(declared: Vec<Capability>, proxy: Option<Rc<dyn RemoteProxy>>) -> Self {
+        Self { declared, proxy }
     }
 }
 
@@ -70,6 +76,8 @@ impl Capabilities for IosCapabilities {
             Capability::Photos => photos::call(&call),
             Capability::Files => files::call(&call),
             Capability::WebAuth => web_auth::call(&call),
+            Capability::Proxy => proxy::call(&call, self.proxy.as_deref()),
+            Capability::SigningKey => signing_key::call(&call),
         }
     }
 }

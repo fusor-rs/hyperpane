@@ -19,6 +19,8 @@ mod ios;
 mod macos;
 mod webview;
 
+#[cfg(target_os = "ios")]
+use hyperpane_core::RemoteProxy;
 use hyperpane_core::{Host, HostEvent, emit};
 #[cfg(target_os = "ios")]
 use ios as platform;
@@ -30,7 +32,24 @@ use std::process::ExitCode;
 /// window closes. Returns only when the host cannot start.
 pub fn start() -> ExitCode {
     let error = match platform::load().and_then(Host::new) {
+        #[cfg(target_os = "ios")]
+        Ok(host) => platform::run(host, None),
+        #[cfg(target_os = "macos")]
         Ok(host) => platform::run(host),
+        Err(error) => error,
+    };
+    emit(&HostEvent::Error(error));
+    ExitCode::FAILURE
+}
+
+/// [`start`], for an app whose own host library runs `proxy` for its remote
+/// origins: the web view's connections to them go through it, and the
+/// page's `proxy.*` calls reach it. Such a library exports `main` itself
+/// and calls this from it.
+#[cfg(target_os = "ios")]
+pub fn start_with(proxy: Box<dyn RemoteProxy>) -> ExitCode {
+    let error = match platform::load().and_then(Host::new) {
+        Ok(host) => platform::run(host, Some(proxy)),
         Err(error) => error,
     };
     emit(&HostEvent::Error(error));

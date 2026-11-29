@@ -38,7 +38,9 @@ pub(crate) fn entitlements(bundle_id: &str, capabilities: &[Capability]) -> Stri
                 | Capability::Share
                 | Capability::Photos
                 | Capability::Files
-                | Capability::WebAuth => None,
+                | Capability::WebAuth
+                | Capability::Proxy
+                | Capability::SigningKey => None,
             }),
     );
     entitlements_plist(&entries)

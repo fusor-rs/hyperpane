@@ -149,6 +149,16 @@ devices, whose library the archive does not ship. `--host-binary <path>`
 replaces all of these with a library you built: for iOS it names the `.a`,
 with its link flags in the `.link` file beside it.
 
+### A host library of the app's own
+
+An app that carries its remote origins itself, such as through a tunnel to a
+server at home, builds its own host library: a static library that depends
+on `hyperpane-apple` with `default-features = false`, which leaves out the
+`main` the host exports, and exports its own `main` that calls
+`hyperpane_apple::start_with` with its `RemoteProxy`. The app declares the
+`proxy` capability ([capabilities.md](capabilities.md#proxy)) and is run with
+`--host-binary`, the library's link flags beside it.
+
 On macOS the host is an ordinary Rust program. On iOS its exported `main`
 reads `hyperpane.json` and opens the publication, then calls
 `UIApplicationMain` with its own app delegate, which gives every scene the

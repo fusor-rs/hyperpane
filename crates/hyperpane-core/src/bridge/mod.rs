@@ -167,7 +167,9 @@ impl Bridge {
                 emit(&HostEvent::Report { report });
                 process::exit(0);
             }
-            PageMessage::Call { id, name, args } => return Ok(self.call(id, name, args)),
+            PageMessage::Call { id, name, args } => {
+                return Ok(self.call(id, name, args, origin.to_owned()));
+            }
             PageMessage::Listen => {
                 self.listening = true;
                 for event in mem::take(&mut self.queue) {
@@ -180,7 +182,13 @@ impl Bridge {
 
     /// Answers `app.launch` and calls to no capability; hands a capability's
     /// call back to run natively.
-    fn call(&mut self, number: u64, name: String, args: Value) -> Option<NativeCall> {
+    fn call(
+        &mut self,
+        number: u64,
+        name: String,
+        args: Value,
+        origin: String,
+    ) -> Option<NativeCall> {
         let id = CallId {
             document: self.document,
             number,
@@ -203,6 +211,7 @@ impl Bridge {
             id,
             capability,
             name,
+            origin,
             args,
         })
     }

@@ -40,6 +40,8 @@ fails with an error of kind `capability` whose remedy says so.
 | [Photos](#photos) | `photos` | `photos.*` |
 | [Files](#files) | `files` | `files.*` |
 | [Web authentication](#web-authentication) | `web-auth` | `webAuth.*` |
+| [Proxy](#proxy) | `proxy`, with a host library that runs one | `proxy.*` |
+| [Signing key](#signing-key) | `signing-key`, with the `face-id` usage description | `signingKey.*` |
 
 ## Push notifications
 
@@ -512,3 +514,48 @@ redirect itself.
 
 **In the simulator.** The sheet and iOS's alert show; answering them takes
 taps in Simulator.app.
+
+## Proxy
+
+Declared as `proxy`. A proxy that the app's own host library runs on the
+device's loopback for the app's remote origins, such as a tunnel to a server
+at home ([ios.md](ios.md#a-host-library-of-the-apps-own)). The web view's
+connections to every remote origin's domain go through it, as HTTP `CONNECT`,
+with a user name and password made at each launch, so other apps on the
+device cannot use it; TLS passes through it untouched. Its calls are the
+host library's own: `proxy.<name>` with any arguments reaches the library's
+`RemoteProxy::call` as `<name>`, and answers what it answers.
+
+The host sets the proxy on the default website data store, matching the
+domain of each remote origin (`https://*.local` matches `local`), before the
+web view exists. When the app returns to the foreground, it asks the library
+to listen again, as iOS may have reclaimed the socket of a suspended app, and
+points the web view at the new port if it moved.
+
+Without a host library that runs a proxy, every `proxy.*` call answers an
+error of kind `capability`.
+
+**In the simulator.** The web view's connections to a `.local` origin go
+through the proxy, also after the app was suspended and resumed.
+
+## Signing key
+
+Declared as `signing-key`, with the `face-id` usage description. A P-256 key
+in the Secure Enclave for the calling page's origin, usable only on this
+device and only after the faces or fingers enrolled when it was made: one
+added later invalidates it.
+
+| Call | Arguments | Result |
+| --- | --- | --- |
+| `signingKey.publicKey` | none | `{ publicKey }`: the key's public half in ANSI X9.63 form (`04 ‖ X ‖ Y`), in base64; the key is made the first time |
+| `signingKey.sign` | `{ data, reason }`, strings | `{ signature }`: an ECDSA signature with SHA-256, DER-encoded, in base64, after Face ID or Touch ID shows `reason` |
+| `signingKey.delete` | none | `null`, also when there was no key |
+
+Each origin has its own key, and what is signed is
+`hyperpane-signing-key\n<origin>\n<data>`, with the origin of the page that
+asked, so a signature asked by one origin is never valid for another, as
+WebAuthn binds its signatures to their origin. A failure, such as the person
+cancelling, answers an error of kind `capability`.
+
+**In the simulator.** The simulator has no Secure Enclave, so the key is a
+keychain key under the same access control.

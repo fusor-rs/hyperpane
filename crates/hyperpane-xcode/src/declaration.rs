@@ -171,7 +171,7 @@ impl Usage {
 fn required_usage(capability: Capability) -> Option<Usage> {
     match capability {
         Capability::Location => Some(Usage::Location),
-        Capability::Biometrics => Some(Usage::FaceId),
+        Capability::Biometrics | Capability::SigningKey => Some(Usage::FaceId),
         Capability::Push
         | Capability::Widget
         | Capability::Clipboard
@@ -182,7 +182,8 @@ fn required_usage(capability: Capability) -> Option<Usage> {
         | Capability::Share
         | Capability::Photos
         | Capability::Files
-        | Capability::WebAuth => None,
+        | Capability::WebAuth
+        | Capability::Proxy => None,
     }
 }
 

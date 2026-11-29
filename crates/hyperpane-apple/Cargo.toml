@@ -15,6 +15,11 @@ name = "hyperpane-host"
 path = "src/main.rs"
 doc = false
 
+[features]
+default = ["main"]
+# Exports the iOS app's `main`, which calls `start`.
+main = []
+
 [dependencies]
 hyperpane-core.workspace = true
 webbrowser.workspace = true
