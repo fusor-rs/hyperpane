@@ -40,7 +40,8 @@ pub(crate) fn entitlements(bundle_id: &str, capabilities: &[Capability]) -> Stri
                 | Capability::Files
                 | Capability::WebAuth
                 | Capability::Proxy
-                | Capability::SigningKey => None,
+                | Capability::SigningKey
+                | Capability::Trust => None,
             }),
     );
     entitlements_plist(&entries)

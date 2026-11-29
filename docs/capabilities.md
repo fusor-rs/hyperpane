@@ -42,6 +42,7 @@ fails with an error of kind `capability` whose remedy says so.
 | [Web authentication](#web-authentication) | `web-auth` | `webAuth.*` |
 | [Proxy](#proxy) | `proxy`, with a host library that runs one | `proxy.*` |
 | [Signing key](#signing-key) | `signing-key`, with the `face-id` usage description | `signingKey.*` |
+| [Trust](#trust) | `trust` | `trust.*` |
 
 ## Push notifications
 
@@ -559,3 +560,38 @@ cancelling, answers an error of kind `capability`.
 
 **In the simulator.** The simulator has no Secure Enclave, so the key is a
 keychain key under the same access control.
+
+## Trust
+
+Declared as `trust`. Has the web view trust a server of one of the app's
+remote origins by a certificate the page names, such as the root of a
+server at home that no public authority signs, with no profile installed
+in Settings.
+
+| Call | Arguments | Result |
+| --- | --- | --- |
+| `trust.pin` | `{ origin, fingerprint }`: an origin written as `location.origin` writes it, such as `https://kitchen.local`, and the certificate's SHA-256 in hexadecimal, with or without colons | `null` |
+
+The host keeps each origin's pin in the app's standard user defaults, across
+launches, and a new pin for an origin replaces the one before. When a server
+of an origin the app shows as its own (a remote origin, or the development
+server of `run --ios --dev`) that has a pin sends, in its chain, the
+certificate whose SHA-256 is the pin, the host evaluates the chain, with the
+server's name, against that certificate alone, and the web view trusts the
+server when that passes. Every other server is trusted as the system
+decides, so a certificate the system trusts still opens. The server must
+send the pinned certificate in its chain, a root included: a certificate it
+leaves out is never found.
+
+The web view asks for each load: navigations, subresources, `fetch`,
+WebSocket connections, and audio and video. A pinned origin reached through
+the [proxy](#proxy) is trusted alike, as TLS passes through the proxy
+untouched.
+
+A fingerprint that is not 64 hexadecimal digits answers an error of kind
+`capability`.
+
+**In the simulator.** A simulator that never trusted the server's root opens
+its pages, their images, `fetch`, WebSocket, audio and video once the root is
+pinned, and refuses them without the pin, or when the server leaves the root
+out of its chain.

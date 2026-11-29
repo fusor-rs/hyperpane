@@ -183,7 +183,8 @@ fn required_usage(capability: Capability) -> Option<Usage> {
         | Capability::Photos
         | Capability::Files
         | Capability::WebAuth
-        | Capability::Proxy => None,
+        | Capability::Proxy
+        | Capability::Trust => None,
     }
 }
 

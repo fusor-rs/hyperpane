@@ -122,7 +122,8 @@ impl AppOrigins {
         &self.served
     }
 
-    pub(crate) fn contains(&self, origin: &str) -> bool {
+    /// Whether `origin`, such as `https://kitchen.local`, is one of them.
+    pub fn contains(&self, origin: &str) -> bool {
         origin == self.served || self.remote.iter().any(|remote| remote.matches(origin))
     }
 

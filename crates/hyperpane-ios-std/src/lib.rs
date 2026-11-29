@@ -29,6 +29,7 @@ pub mod push;
 mod settings;
 mod share;
 mod signing_key;
+pub mod trust;
 mod web_auth;
 mod widget;
 
@@ -78,6 +79,7 @@ impl Capabilities for IosCapabilities {
             Capability::WebAuth => web_auth::call(&call),
             Capability::Proxy => proxy::call(&call, self.proxy.as_deref()),
             Capability::SigningKey => signing_key::call(&call),
+            Capability::Trust => trust::call(&call),
         }
     }
 }

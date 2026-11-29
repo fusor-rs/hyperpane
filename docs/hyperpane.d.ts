@@ -140,6 +140,7 @@ export interface Hyperpane {
   call(name: 'signingKey.publicKey'): Promise<{ publicKey: string }>;
   call(name: 'signingKey.sign', args: { data: string; reason: string }): Promise<{ signature: string }>;
   call(name: 'signingKey.delete'): Promise<null>;
+  call(name: 'trust.pin', args: { origin: string; fingerprint: string }): Promise<null>;
   /** `proxy.*` calls are the app's host library's own. */
   call(name: string, args?: object): Promise<unknown>;
   /** Returns a function that removes `handler`. */

@@ -4,10 +4,12 @@
         hyperpane-ios-std"
 )]
 mod app;
+mod navigation;
 mod scene;
 
 pub(crate) use app::run;
 use hyperpane_core::{Error, RunConfig};
+pub(crate) use navigation::answer_challenges;
 
 pub(crate) fn load() -> Result<RunConfig, Error> {
     RunConfig::in_bundle()

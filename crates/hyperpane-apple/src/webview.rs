@@ -45,6 +45,8 @@ pub(crate) fn show(
             "check that WebKit is available to this process",
         )
     })?;
+    #[cfg(target_os = "ios")]
+    crate::ios::answer_challenges(&webview, origins.clone());
     bridge::attach(Box::new(WebPage(webview)), origins, launch, capabilities);
     Ok(())
 }

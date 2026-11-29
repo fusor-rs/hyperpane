@@ -70,6 +70,7 @@ objc2-core-location = { version = "=0.3.2", default-features = false, features =
 ] }
 objc2-core-foundation = { version = "=0.3.2", default-features = false, features = [
   "std",
+  "CFArray",
   "CFCGTypes",
   "CFData",
   "CFDictionary",
@@ -96,6 +97,10 @@ objc2-foundation = { version = "=0.3.2", default-features = false, features = [
   "NSString",
   "NSTimeZone",
   "NSURL",
+  "NSURLAuthenticationChallenge",
+  "NSURLCredential",
+  "NSURLProtectionSpace",
+  "NSURLSession",
   "NSUUID",
   "NSUserDefaults",
 ] }
@@ -112,10 +117,13 @@ objc2-photos-ui = { version = "=0.3.2", default-features = false, features = [
 ] }
 objc2-security = { version = "=0.3.2", default-features = false, features = [
   "std",
+  "objc2",
   "SecAccessControl",
   "SecBase",
+  "SecCertificate",
   "SecItem",
   "SecKey",
+  "SecTrust",
 ] }
 objc2-ui-kit = { version = "=0.3.2", default-features = false, features = [
   "std",

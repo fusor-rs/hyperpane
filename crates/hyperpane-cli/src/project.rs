@@ -288,7 +288,7 @@ mod tests {
             ),
             "list capabilities in [package.metadata.hyperpane.ios] from: push, clipboard, \
                 haptics, keychain, device, settings, location, biometrics, share, photos, \
-                files, web-auth, proxy, signing-key; declare the widget with \
+                files, web-auth, proxy, signing-key, trust; declare the widget with \
                 widget = { name = \"…\" }",
         )
     }

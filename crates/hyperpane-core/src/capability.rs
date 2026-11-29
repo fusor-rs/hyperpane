@@ -42,10 +42,13 @@ pub enum Capability {
     /// A key in the Secure Enclave that signs for the calling page's origin,
     /// behind Face ID or Touch ID.
     SigningKey,
+    /// The certificates the web view trusts for the app's remote origins,
+    /// beside the system's.
+    Trust,
 }
 
 impl Capability {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Push,
         Self::Widget,
         Self::Clipboard,
@@ -61,6 +64,7 @@ impl Capability {
         Self::WebAuth,
         Self::Proxy,
         Self::SigningKey,
+        Self::Trust,
     ];
 
     /// Its name in `ios.capabilities`, for those declared by name.
@@ -81,6 +85,7 @@ impl Capability {
             Self::WebAuth => "web-auth",
             Self::Proxy => "proxy",
             Self::SigningKey => "signing-key",
+            Self::Trust => "trust",
         }
     }
 
@@ -111,7 +116,8 @@ impl Capability {
             | Self::Files
             | Self::WebAuth
             | Self::Proxy
-            | Self::SigningKey => format!(r#"capabilities = ["{}"]"#, self.name()),
+            | Self::SigningKey
+            | Self::Trust => format!(r#"capabilities = ["{}"]"#, self.name()),
         }
     }
 
