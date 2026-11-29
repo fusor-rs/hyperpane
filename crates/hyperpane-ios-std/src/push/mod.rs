@@ -1,6 +1,6 @@
 mod categories;
 
-use crate::answer_on_main;
+use crate::{answer_on_main, keychain};
 use block2::{DynBlock, RcBlock};
 use hyperpane_core::{
     Error, ErrorKind, HostEvent, NotificationCategory,
@@ -128,6 +128,11 @@ pub(crate) fn call(call: &NativeCall) {
             .map(|permission| request_permission(id, &permission)),
         "push.register" => {
             register(id);
+            Ok(())
+        }
+        "push.sealingKey" => {
+            let key = keychain::sealing_key().map(|key| json!({ "key": key }));
+            bridge::answer(id, key);
             Ok(())
         }
         "push.setBadge" => call

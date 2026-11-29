@@ -54,6 +54,7 @@ notifications and images in notifications.
 | --- | --- | --- |
 | `push.requestPermission` | `{ alert, badge, sound }`, booleans, each `false` when left out | `{ granted }`, once the person answers iOS's alert; later calls answer at once |
 | `push.register` | none | `{ token }`: the APNs device token as lowercase hexadecimal, for the app's server |
+| `push.sealingKey` | none | `{ key }`: the 32-byte key the service extension opens sealed notifications with, in base64, for the app's server ([Sealed notifications](#sealed-notifications)) |
 | `push.setBadge` | `{ count }` | `null`; `0` removes the badge |
 | `push.schedule` | `{ title, body, seconds, data }`: `seconds` above 0, `data` an optional JSON object | `null`; the notification shows `seconds` later, with `data` as its `userInfo` |
 
@@ -177,6 +178,29 @@ App Transport Security allows only `https` URLs for domain names. On a device
 the extension needs its own App ID and provisioning profile, which hyperpane
 does not embed yet ([ios.md](ios.md#devices)).
 
+### Sealed notifications
+
+With `service-extension = true`, the extension also opens a payload's
+`sealed` text, so that the words of a notification pass through Apple
+encrypted. `push.sealingKey` makes the key once, with `SecRandomCopyBytes`,
+and keeps it in the keychain, readable after the phone's first unlock and
+never synced or moved to another device; later calls answer the same key.
+The app's server seals JSON `{ "title": …, "body": … }` with AES-256-GCM
+under the key, with a random 12-byte nonce, and sends the nonce, the
+ciphertext and the 16-byte tag, in that order and in base64, as `sealed`:
+
+```json
+{"aps":{"alert":{"body":"A reminder"},"mutable-content":1},"sealed":"…"}
+```
+
+The extension replaces the notification's title and body with those it
+opens, and leaves either as it came when the sealed JSON has none. When it
+cannot open `sealed`, or the payload has none, the notification shows the
+`alert` it came with, so a server sends one that says nothing private. The
+key is the generic password whose service is `hyperpane.push` and whose
+account is `sealing-key`, in the app's keychain access group, which the
+extension shares ([ios.md](ios.md#extensions)).
+
 ### In the simulator
 
 - `push.register` returns a token.
@@ -188,7 +212,8 @@ does not embed yet ([ios.md](ios.md#devices)).
   runs neither the service extension nor UIKit's background delivery, even
   for a payload with `mutable-content` or `content-available`, and refuses a
   payload with only `content-available` ("Notification has no user visible
-  content"). Those need a real APNs push: on a Mac with Apple silicon, the
+  content"), so a sealed notification shows its `alert`. Those need a real
+  APNs push: on a Mac with Apple silicon, the
   simulator's token from `push.register` works with APNs' development server,
   `api.sandbox.push.apple.com`, which needs an APNs key from an Apple
   developer team.

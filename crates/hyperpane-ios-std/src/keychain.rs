@@ -3,10 +3,13 @@ use hyperpane_core::{
     bridge::{self, NativeCall},
 };
 use objc2_core_foundation::{CFBoolean, CFData, CFDictionary, CFRetained, CFString, CFType};
+use objc2_foundation::{NSData, NSDataBase64EncodingOptions};
 use objc2_security::{
-    SecItemAdd, SecItemCopyMatching, SecItemDelete, SecItemUpdate, errSecItemNotFound,
-    errSecSuccess, kSecAttrAccount, kSecAttrService, kSecClass, kSecClassGenericPassword,
-    kSecMatchLimit, kSecMatchLimitOne, kSecReturnData, kSecValueData,
+    SecItemAdd, SecItemCopyMatching, SecItemDelete, SecItemUpdate, SecRandomCopyBytes,
+    errSecItemNotFound, errSecSuccess, kSecAttrAccessible,
+    kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, kSecAttrAccount, kSecAttrService, kSecClass,
+    kSecClassGenericPassword, kSecMatchLimit, kSecMatchLimitOne, kSecRandomDefault, kSecReturnData,
+    kSecValueData,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -19,6 +22,13 @@ const FAILURE_REMEDY: &str = "bundle the app with hyperpane, which gives it the 
 /// The service of the app's items, which the keychain keeps apart from other
 /// apps' by the app's keychain access group.
 const SERVICE: &str = "hyperpane";
+/// The item of the key sealed notifications open with, apart from the
+/// page's: the notification service extension reads it by these names
+/// (`bundle/notification_service/NotificationService.swift` in
+/// hyperpane-xcode).
+const SEALING_SERVICE: &str = "hyperpane.push";
+const SEALING_ACCOUNT: &str = "sealing-key";
+const SEALING_KEY_BYTES: usize = 32;
 
 #[derive(Deserialize)]
 struct Key {
@@ -65,6 +75,13 @@ impl Item {
         }
     }
 
+    fn sealing() -> Self {
+        Self {
+            service: CFString::from_str(SEALING_SERVICE),
+            account: CFString::from_str(SEALING_ACCOUNT),
+        }
+    }
+
     /// A query for the item, with `extra` entries.
     fn query(&self, extra: &[(&CFString, &CFType)]) -> CFRetained<CFDictionary<CFString, CFType>> {
         // SAFETY: Security exports its constants as immutable CFStrings for the process's life.
@@ -87,13 +104,18 @@ impl Item {
 }
 
 fn get(key: &str) -> Result<Option<String>, Error> {
+    read(&Item::new(key), "keychain.get")
+}
+
+/// The text `item` holds, read for the call `call`.
+fn read(item: &Item, call: &str) -> Result<Option<String>, Error> {
     // SAFETY: Security exports its constants as immutable CFStrings for the process's life.
     let return_data = unsafe { kSecReturnData };
     // SAFETY: Security exports its constants as immutable CFStrings for the process's life.
     let match_limit = unsafe { kSecMatchLimit };
     // SAFETY: Security exports its constants as immutable CFStrings for the process's life.
     let one = unsafe { kSecMatchLimitOne };
-    let query = Item::new(key).query(&[(return_data, CFBoolean::new(true)), (match_limit, one)]);
+    let query = item.query(&[(return_data, CFBoolean::new(true)), (match_limit, one)]);
     let mut result: *const CFType = ptr::null();
     // SAFETY: the query maps CFString keys to CFType values, and `result` is a
     // valid place for the one item's data.
@@ -101,11 +123,11 @@ fn get(key: &str) -> Result<Option<String>, Error> {
     if status == errSecItemNotFound {
         return Ok(None);
     }
-    checked("keychain.get", status)?;
+    checked(call, status)?;
     let not_text = || {
         Error::new(
             ErrorKind::Capability,
-            format!("the keychain item {key:?} does not hold text"),
+            format!("the keychain item {} does not hold text", item.account),
             "store values with keychain.set",
         )
     };
@@ -133,6 +155,38 @@ fn set(entry: &Entry) -> Result<(), Error> {
     // result asks for none.
     let status = unsafe { SecItemAdd(attributes.as_opaque(), ptr::null_mut()) };
     checked("keychain.set", status)
+}
+
+/// The key the notification service extension opens sealed notifications
+/// with, made once: 32 random bytes, in base64. It is readable after the
+/// phone's first unlock, as notifications arrive while it is locked, and
+/// never leaves the phone.
+pub(crate) fn sealing_key() -> Result<String, Error> {
+    let item = Item::sealing();
+    if let Some(key) = read(&item, "push.sealingKey")? {
+        return Ok(key);
+    }
+    let mut bytes = [0_u8; SEALING_KEY_BYTES];
+    let start = NonNull::from(&mut bytes).cast();
+    // SAFETY: `start` points at SEALING_KEY_BYTES writable bytes.
+    let status = unsafe { SecRandomCopyBytes(kSecRandomDefault, SEALING_KEY_BYTES, start) };
+    checked("push.sealingKey", status)?;
+    let key = NSData::with_bytes(&bytes)
+        .base64EncodedStringWithOptions(NSDataBase64EncodingOptions::empty())
+        .to_string();
+    let data = CFData::from_bytes(key.as_bytes());
+    // SAFETY: Security exports its constants as immutable CFStrings for the process's life.
+    let value = unsafe { kSecValueData };
+    // SAFETY: Security exports its constants as immutable CFStrings for the process's life.
+    let accessible = unsafe { kSecAttrAccessible };
+    // SAFETY: Security exports its constants as immutable CFStrings for the process's life.
+    let after_first_unlock = unsafe { kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly };
+    let attributes = item.query(&[(value, &data), (accessible, after_first_unlock)]);
+    // SAFETY: the attributes map CFString keys to CFType values, and a null
+    // result asks for none.
+    let status = unsafe { SecItemAdd(attributes.as_opaque(), ptr::null_mut()) };
+    checked("push.sealingKey", status)?;
+    Ok(key)
 }
 
 /// Deleting an item that is not there succeeds.

@@ -14,10 +14,7 @@ pub(crate) fn entitlements(bundle_id: &str, capabilities: &[Capability]) -> Stri
             "application-identifier",
             PlistValue::String(bundle_id.into()),
         ),
-        (
-            "keychain-access-groups",
-            PlistValue::Array(vec![PlistValue::String(bundle_id.into())]),
-        ),
+        keychain_group_entitlement(bundle_id),
     ];
     entries.extend(
         capabilities
@@ -45,6 +42,13 @@ pub(crate) fn entitlements(bundle_id: &str, capabilities: &[Capability]) -> Stri
             }),
     );
     entitlements_plist(&entries)
+}
+
+/// The keychain access group of the app `bundle_id`, which its notification
+/// service extension shares to read the key sealed notifications open with.
+pub(crate) fn keychain_group_entitlement(bundle_id: &str) -> (&'static str, PlistValue) {
+    let group = PlistValue::Array(vec![PlistValue::String(bundle_id.into())]);
+    ("keychain-access-groups", group)
 }
 
 /// The App Group that the app `bundle_id` shares with its widget.

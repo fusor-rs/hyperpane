@@ -252,7 +252,8 @@ xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios17.0-simulator \
 `-e _NSExtensionMain` starts the executable in ExtensionFoundation, as every
 app extension starts; with only the template's `@main`, the widget traps at
 launch. The widget's only entitlement is the App Group; the notification
-service extension has none. For a device the link adds no sections, and the
+service extension's is the app's keychain access group, where it reads the
+key of sealed notifications. For a device the link adds no sections, and the
 CLI signs each extension before the app.
 
 | Info.plist key | Value |

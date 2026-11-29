@@ -1,4 +1,5 @@
 use super::{Bundle, extension::Extension};
+use crate::entitlements::keychain_group_entitlement;
 use crate::plist::PlistValue;
 use hyperpane_core::Error;
 
@@ -31,7 +32,7 @@ impl Bundle<'_> {
                 ),
             ]),
             source: SOURCE.to_owned(),
-            entitlements: Vec::new(),
+            entitlements: vec![keychain_group_entitlement(&self.app.bundle_id)],
         })
     }
 }

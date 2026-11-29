@@ -1,10 +1,12 @@
+import CryptoKit
+import Security
 import UniformTypeIdentifiers
 import UserNotifications
 
-/// Attaches the image whose URL a notification's payload holds under `image`
-/// before iOS shows it. iOS hands it the notifications whose `aps` holds
-/// `"mutable-content": 1`; without an image, or when the download fails, the
-/// notification shows as it came.
+/// Opens the title and body a notification's payload holds sealed under
+/// `sealed`, and attaches the image whose URL it holds under `image`, before
+/// iOS shows it. iOS hands it the notifications whose `aps` holds
+/// `"mutable-content": 1`; what it can't open or download shows as it came.
 class NotificationService: UNNotificationServiceExtension {
     private var contentHandler: ((UNNotificationContent) -> Void)?
     private var content: UNMutableNotificationContent?
@@ -13,11 +15,14 @@ class NotificationService: UNNotificationServiceExtension {
         _ request: UNNotificationRequest,
         withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
-        guard let content = request.content.mutableCopy() as? UNMutableNotificationContent,
-            let address = content.userInfo["image"] as? String,
-            let url = URL(string: address)
-        else {
+        guard let content = request.content.mutableCopy() as? UNMutableNotificationContent else {
             contentHandler(request.content)
+            return
+        }
+        unseal(content)
+        guard let address = content.userInfo["image"] as? String, let url = URL(string: address)
+        else {
+            contentHandler(content)
             return
         }
         self.contentHandler = contentHandler
@@ -51,4 +56,46 @@ func attachment(_ location: URL, _ url: URL, _ mimeType: String?) -> UNNotificat
     let type = mimeType.flatMap { UTType(mimeType: $0)?.identifier }
     let options = type.map { [UNNotificationAttachmentOptionsTypeHintKey: $0] }
     return try? UNNotificationAttachment(identifier: "image", url: file, options: options)
+}
+
+/// Replaces the title and body with those `sealed` holds: in base64, the
+/// nonce, ciphertext and tag of JSON `{"title", "body"}`, sealed with
+/// AES-256-GCM under the key `push.sealingKey` made.
+func unseal(_ content: UNMutableNotificationContent) {
+    guard let sealed = content.userInfo["sealed"] as? String,
+        let combined = Data(base64Encoded: sealed),
+        let key = sealingKey(),
+        let box = try? AES.GCM.SealedBox(combined: combined),
+        let opened = try? AES.GCM.open(box, using: key),
+        let words = try? JSONSerialization.jsonObject(with: opened) as? [String: Any]
+    else {
+        return
+    }
+    if let title = words["title"] as? String {
+        content.title = title
+    }
+    if let body = words["body"] as? String {
+        content.body = body
+    }
+}
+
+/// The key `push.sealingKey` keeps in the keychain group the extension shares
+/// with its app (hyperpane-ios-std's keychain.rs names the item).
+func sealingKey() -> SymmetricKey? {
+    let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "hyperpane.push",
+        kSecAttrAccount as String: "sealing-key",
+        kSecReturnData as String: true,
+        kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var result: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+        let data = result as? Data,
+        let text = String(data: data, encoding: .utf8),
+        let key = Data(base64Encoded: text)
+    else {
+        return nil
+    }
+    return SymmetricKey(data: key)
 }
