@@ -1,4 +1,7 @@
-use super::app::{PENDING, PROXY};
+use super::{
+    app::{PENDING, PROXY},
+    keyboard,
+};
 use crate::webview;
 use hyperpane_core::{
     Error, ErrorKind, HostEvent,
@@ -95,6 +98,7 @@ fn show(
         host.config.capabilities.clone(),
         proxy,
     ));
+    keyboard::hide_form_accessory();
     webview::show(host, &ViewHandle(view), launch, capabilities)?;
     WINDOW.set(Some(window));
     Ok(())

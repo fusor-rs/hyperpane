@@ -110,7 +110,7 @@ hyperpane upgrade
 - **One host, both platforms.** `hyperpane-host` shows the app in a WKWebView through the wry crate, from the same code on both platforms: in a window that tao opens on macOS, and on iOS as the root view of an app whose lifecycle the host owns with its own app and scene delegates.
 - **Exact files, no server.** The host serves the app from a `hyperpane://localhost` scheme that only its own web view can reach: exact paths, the app's declared history fallback routes, and 404 for everything else.
 - **Shared memory when the app needs it.** fusor's threaded worker pools need `SharedArrayBuffer`, which WebKit exposes only on an `http://` origin with the cross-origin isolation headers. For those apps the host serves from a small server on the device's own `127.0.0.1` instead.
-- **Feels like an app.** No link previews, tap highlights or long-press callouts; links to other sites open in the system browser; if iOS ends the page's process in the background, the host reloads the current route.
+- **Feels like an app.** No link previews, tap highlights or long-press callouts, and on iOS no bar of previous, next and Done above the keyboard; links to other sites open in the system browser; if iOS ends the page's process in the background, the host reloads the current route.
 - **No Xcode project.** The CLI assembles the `.app` bundle itself, with its `Info.plist`, and installs and launches it with `xcrun simctl`.
 - **A contract you can read.** Pages call the host and listen to it through `window.hyperpane`, starting with the URL that opened the app; the host writes one JSON line per event. When the CLI's standard output is not a terminal, it passes those lines on for scripts.
 

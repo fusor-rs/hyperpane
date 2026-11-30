@@ -4,6 +4,7 @@
         hyperpane-ios-std"
 )]
 mod app;
+mod keyboard;
 mod navigation;
 mod scene;
 

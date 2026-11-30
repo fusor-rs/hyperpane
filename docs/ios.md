@@ -432,6 +432,21 @@ The host sets, on both platforms:
 - reload on WebContent process termination (see
   [consumption.md](consumption.md)).
 
+On iOS, the host also removes the form accessory bar, the previous, next and
+Done buttons WebKit puts above the keyboard when a field has focus. No native
+app shows that bar, and it is the clearest sign that a screen is a web page, so
+the host removes it for every app, with no option to keep it, as it turns off
+link previews. The keyboard is untouched: its predictions, autocorrection,
+dictation and the edit menu's copy and paste work as in any app. The host
+replaces the `inputAccessoryView` of WebKit's private `WKContentView` for the
+whole app, as it starts; on an iOS whose WebKit has no such method, it reports
+an `error` event and the bar shows.
+
+With no Done button, the page decides how a person leaves a field: the
+keyboard closes when the field loses focus, so blur it when the person sends,
+taps outside or scrolls away, and name the return key with `enterkeyhint`
+(`send`, `search`, `done`).
+
 wry turns scroll bounce off on iOS, and gives the web view the system
 background color, which is what the empty launch screen shows, so there is no
 white flash before the first paint in dark mode.
