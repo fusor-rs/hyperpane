@@ -969,7 +969,7 @@ dependencies = [
 
 [[package]]
 name = "hyperpane-apple"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "block2",
  "clap",
@@ -985,7 +985,7 @@ dependencies = [
 
 [[package]]
 name = "hyperpane-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "hyperpane-core",
@@ -999,7 +999,7 @@ dependencies = [
 
 [[package]]
 name = "hyperpane-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "http",
  "serde",
@@ -1009,7 +1009,7 @@ dependencies = [
 
 [[package]]
 name = "hyperpane-ios-std"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "block2",
  "dispatch2",
@@ -1031,14 +1031,14 @@ dependencies = [
 
 [[package]]
 name = "hyperpane-utils"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hyperpane-core",
 ]
 
 [[package]]
 name = "hyperpane-xcode"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hyperpane-core",
  "hyperpane-utils",

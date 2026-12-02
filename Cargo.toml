@@ -11,7 +11,7 @@ exclude = ["tests/consumer"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
@@ -48,10 +48,10 @@ unnecessary_safety_doc = "deny"
 disallowed_macros = "deny"
 
 [workspace.dependencies]
-hyperpane-core = { path = "crates/hyperpane-core", version = "=0.1.0" }
-hyperpane-ios-std = { path = "crates/hyperpane-ios-std", version = "=0.1.0" }
-hyperpane-utils = { path = "crates/hyperpane-utils", version = "=0.1.0" }
-hyperpane-xcode = { path = "crates/hyperpane-xcode", version = "=0.1.0" }
+hyperpane-core = { path = "crates/hyperpane-core", version = "=0.2.0" }
+hyperpane-ios-std = { path = "crates/hyperpane-ios-std", version = "=0.2.0" }
+hyperpane-utils = { path = "crates/hyperpane-utils", version = "=0.2.0" }
+hyperpane-xcode = { path = "crates/hyperpane-xcode", version = "=0.2.0" }
 block2 = { version = "=0.6.2", default-features = false, features = ["std"] }
 clap = { version = "=4.5.53", features = ["derive"] }
 dispatch2 = { version = "=0.3.1", default-features = false, features = ["std"] }
