@@ -32,4 +32,7 @@ jobs:
           targets: aarch64-apple-ios-sim, aarch64-apple-ios, wasm32-unknown-unknown
       - uses: taiki-e/install-action@just
       - run: just setup
-      - run: just check
+      # `just consumer-ios` runs before each release instead: in this runner's
+      # simulator, push.register never gets a device token and `simctl privacy
+      # grant location` does not take effect.
+      - run: just lint msrv consumer

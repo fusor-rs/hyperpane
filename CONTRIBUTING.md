@@ -68,6 +68,10 @@ simulated position, which it clears afterwards, writes the simulator's
 pasteboard and puts back the text it held, and asks `pluginkit` in the booted
 simulator for the app's extensions, so keep at most one simulator booted.
 
+CI runs every check except `just consumer-ios`: in the simulator of GitHub's
+`xcode-27` runner, `push.register` never gets a device token and the location
+grant does not take effect. Run it locally before a release.
+
 A change to what the host serves, the bridge or the bundle needs both consumer
 tests. The loopback mode for shared-memory publications is not in the consumer
 test, because building one needs fusor's nightly toolchain; a change to it
@@ -81,8 +85,9 @@ root `Cargo.toml`. A release publishes every crate in `crates/` at that version
 and attaches an archive for Macs with Apple silicon.
 
 1. Bump the version and the `=x.y.z` pins of the hyperpane crates under
-   `[workspace.dependencies]`, run `just check` so `Cargo.lock` follows, and
-   merge that to `main` with CI passing.
+   `[workspace.dependencies]`, run `just check` so `Cargo.lock` follows and
+   the iOS consumer test, which CI does not run, passes, and merge that to
+   `main` with CI passing.
 2. On GitHub, publish a release whose tag is the version with a `v`, such as
    `v0.2.0`, on that commit.
 

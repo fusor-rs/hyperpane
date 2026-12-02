@@ -132,18 +132,18 @@ hyperpane is v0.1 and experimental. Until 1.0, each minor release may change the
 | Platform or capability | Status |
 | --- | --- |
 | macOS window | CI gate |
-| iPhone Simulator | CI gate, Xcode 27.1 |
+| iPhone Simulator | Consumer test before each release, Xcode 27.1 |
 | iPad Simulator | Manual runs |
 | iPhone and iPad devices | Bundles and IPAs, signed ad hoc and checked locally; signing with a team's identity and profile is not verified, and installing and TestFlight are not built yet |
 | `fusor dev` in a window | macOS only |
 | Threaded worker pools | Manual runs on macOS and in the iPhone Simulator |
-| Push notifications | iPhone Simulator: token, foreground delivery and the service extension's registration in CI; permission, banners, actions and opening a notification by hand; background notifications and images need a real APNs push, not verified yet ([capabilities](docs/capabilities.md)) |
-| Widget | iPhone Simulator: registration and `widget.update` in CI; the widget on the home screen by hand; not verified on devices or HomeView ([capabilities](docs/capabilities.md#widgets)) |
-| Clipboard, haptics, keychain, device and app info | iPhone Simulator: every call in CI; reading another app's text and feeling haptics on a device by hand ([capabilities](docs/capabilities.md)) |
+| Push notifications | iPhone Simulator: token, foreground delivery and the service extension's registration in the consumer test; permission, banners, actions and opening a notification by hand; background notifications and images need a real APNs push, not verified yet ([capabilities](docs/capabilities.md)) |
+| Widget | iPhone Simulator: registration and `widget.update` in the consumer test; the widget on the home screen by hand; not verified on devices or HomeView ([capabilities](docs/capabilities.md#widgets)) |
+| Clipboard, haptics, keychain, device and app info | iPhone Simulator: every call in the consumer test; reading another app's text and feeling haptics on a device by hand ([capabilities](docs/capabilities.md)) |
 | Opening Settings | iPhone Simulator, by hand |
-| Location | iPhone Simulator: a granted position in CI; the permission alert by hand |
-| Biometrics | iPhone Simulator: Face ID status in CI; authenticating by hand |
-| Share sheet, photo picker, document picker | iPhone Simulator: refused arguments in CI; showing them checked by hand, choosing in them not verified yet; iPad not verified |
+| Location | iPhone Simulator: a granted position in the consumer test; the permission alert by hand |
+| Biometrics | iPhone Simulator: Face ID status in the consumer test; authenticating by hand |
+| Share sheet, photo picker, document picker | iPhone Simulator: refused arguments in the consumer test; showing them checked by hand, choosing in them not verified yet; iPad not verified |
 | Mac Catalyst, visionOS | Not supported |
 
 **Not supported yet:**
