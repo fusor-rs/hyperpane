@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: fusor-rs/fusor
-          ref: a565bdfc98198561aceb56dc7de54f6efe7227cc
+          ref: 105c7a670e4f60d7ad3451a2f87e6375e69367e0
           path: rust-front
       - run: sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
       # `just msrv` runs `cargo +1.85`, which needs a toolchain named 1.85.
